@@ -7,6 +7,8 @@ const statusDot = document.getElementById("status-dot");
 const versionBadge = document.getElementById("version-badge");
 const refreshBtn = document.getElementById("refresh-btn");
 const clearBtn = document.getElementById("clear-btn");
+const showPanelBtn = document.getElementById("show-panel-btn");
+const STORAGE_KEY = "cgu-course-overlay-v1";
 
 if (versionBadge && chrome?.runtime?.getManifest) {
   const version = chrome.runtime.getManifest()?.version;
@@ -98,6 +100,20 @@ clearBtn.addEventListener("click", async () => {
     setStatus("error", "清除失敗", error?.message || String(error));
   } finally {
     setBusy(false);
+  }
+});
+
+showPanelBtn?.addEventListener("click", async () => {
+  try {
+    const stored = await chrome.storage.local.get(STORAGE_KEY);
+    const current = stored?.[STORAGE_KEY] || {};
+    await chrome.storage.local.set({ [STORAGE_KEY]: { ...current, open: true } });
+    showPanelBtn.textContent = "✓ 已展開頁面輔助面板";
+    setTimeout(() => {
+      showPanelBtn.textContent = "重新展開頁面輔助面板";
+    }, 1500);
+  } catch (_) {
+    // Ignore storage error.
   }
 });
 

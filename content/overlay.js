@@ -10,6 +10,7 @@
   const CATALOG_API = "https://catalog.cgu.edu.tw/IsService/api/";
   const STORAGE_KEY = "cgu-course-overlay-v1";
   const TRANSCRIPT_KEY = "cgu-course-overlay-transcript-v1";
+  const DETECTED_COHORT_KEY = "cgu-course-overlay-detected-cohort-v1";
   const PERIOD_START = ["", "08:10", "09:10", "10:10", "11:10", "13:10", "14:10", "15:10", "16:10", "17:10", "18:10", "19:10", "20:10", "21:10"];
   const PERIOD_END = ["", "09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"];
   const DAYS = ["一", "二", "三", "四", "五", "六", "日"];
@@ -29,15 +30,19 @@
   const COURSE_PATH = /^\/course\/?$/i;
   const BOOKING_PATH = /^\/booking\/?$/i;
   const GRADE_PATH = /^\/stugrade\/?$/i;
+  const STUCOURSE_PATH = /^\/stucourse\/?$/i;
   const isBooking = () => BOOKING_PATH.test(location.pathname);
   const isGrade = () => GRADE_PATH.test(location.pathname);
+  const isStuCourse = () => STUCOURSE_PATH.test(location.pathname);
   const isSupportedPage = () => isGrade() || isBooking() || COURSE_PATH.test(location.pathname);
   const schedule = globalThis.CGUCourseSchedule;
   const graduation = globalThis.CGUGraduation;
   const transcriptReader = globalThis.CGUTranscript;
   const sqliteRules = globalThis.CGUSqliteRules;
+  const profileDetect = globalThis.CGUProfileDetect;
 
   let profileData = { departmentId: "", entryYear: "", programName: "", records: {} };
+  let detectedCohort = null;
   let transcript = null;
   let transcriptAnalysis;
   let rulesLoading = false;
@@ -55,6 +60,8 @@
     detailsCache: new Map(),
     term: "",
     fromRecommendation: false,
+    hideConflicts: false,
+    onlyNeeded: false,
   };
 
   function normalize(value) {
@@ -198,11 +205,13 @@
     const style = targetDocument.createElement("style");
     style.id = "cgu-overlay-style";
     style.textContent = `
-      .cgu-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(308px, 39%); align-items: start; gap: 0 18px; }
+      .cgu-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 29vw, 420px); align-items: start; gap: 0 20px; }
+      .cgu-layout:not(.cgu-hidden) { max-width: min(1720px, calc(100vw - 32px)) !important; width: 100%; }
       .cgu-layout.cgu-hidden { grid-template-columns: minmax(0, 1fr); }
       .cgu-layout > :is(.row, .card) { grid-column: 1; min-width: 0; }
       .cgu-layout .card-body { min-width: 0; overflow-x: auto; }
       #cgu-overlay-panel {
+        color-scheme: light dark;
         --cgu-bg: #fbf7f0;
         --cgu-surface: #ffffff;
         --cgu-surface-soft: #f3ece1;
@@ -213,91 +222,146 @@
         --cgu-primary: #5b2b86;
         --cgu-primary-hover: #4a216f;
         --cgu-primary-soft: #f0e7f7;
+        --cgu-primary-btn-bg: #5b2b86;
+        --cgu-primary-btn-hover: #4a216f;
         --cgu-accent: #e08200;
         --cgu-accent-soft: #ffe4b3;
+        --cgu-accent-ink: #4a2a00;
         --cgu-accent-preview: #e7a448;
+        --cgu-tab-bg: #fff2db;
+        --cgu-tab-border: #f0c988;
+        --cgu-tab-ink: #7a4400;
         --cgu-success: #236b38;
         --cgu-danger: #b82e35;
-        grid-column: 2; grid-row: 1 / span 2; align-self: start; min-width: 0; position: relative; overflow: hidden;
-        padding: 16px 14px 14px; margin-top: 12px;
-        border: 1px solid var(--cgu-border); border-radius: 12px;
+        --cgu-shadow: 0 4px 18px rgba(44, 35, 28, 0.08);
+        grid-column: 2; grid-row: 1 / span 2; align-self: start; min-width: 0;
+        position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; overflow-x: hidden;
+        padding: 18px 16px 16px; margin-top: 12px;
+        border: 1px solid var(--cgu-border); border-radius: 14px;
         background: var(--cgu-bg); color: var(--cgu-ink);
-        box-shadow: 0 4px 18px rgba(44, 35, 28, 0.08);
-        font: 13px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+        box-shadow: var(--cgu-shadow);
+        font: 14px/1.6 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        #cgu-overlay-panel {
+          --cgu-bg: #1b1822;
+          --cgu-surface: #25212f;
+          --cgu-surface-soft: #2f2a3b;
+          --cgu-border: #3d364d;
+          --cgu-border-strong: #524866;
+          --cgu-ink: #f3eee8;
+          --cgu-muted: #b8aec4;
+          --cgu-primary: #c49cff;
+          --cgu-primary-hover: #d8beff;
+          --cgu-primary-soft: #34284a;
+          --cgu-primary-btn-bg: #7a3db3;
+          --cgu-primary-btn-hover: #8f52c7;
+          --cgu-accent: #f59e0b;
+          --cgu-accent-soft: #4a3518;
+          --cgu-accent-ink: #fde68a;
+          --cgu-accent-preview: #b87420;
+          --cgu-tab-bg: #3d2c12;
+          --cgu-tab-border: #785216;
+          --cgu-tab-ink: #fde68a;
+          --cgu-success: #5cd685;
+          --cgu-danger: #f87171;
+          --cgu-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+        }
+        #cgu-overlay-toggle {
+          border-color: #c49cff;
+          background: linear-gradient(135deg, #34284a 0%, #6d35a3 100%);
+          box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+        }
       }
       #cgu-overlay-panel::before {
         content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
         background: linear-gradient(90deg, var(--cgu-primary) 0%, var(--cgu-accent) 100%);
       }
       #cgu-overlay-panel[hidden], #cgu-overlay-toggle[hidden] { display: none; }
-      #cgu-overlay-panel .cgu-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 9px; margin-bottom: 10px; border-bottom: 1px solid var(--cgu-border); }
-      #cgu-overlay-panel .cgu-head-brand { display: flex; align-items: center; gap: 7px; }
-      #cgu-overlay-panel .cgu-tab { padding: 1px 8px; border-radius: 999px; background: #fff2db; border: 1px solid #f0c988; color: #7a4400; font-size: 10.5px; font-weight: 700; }
+      #cgu-overlay-panel .cgu-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-head-brand { display: flex; align-items: center; gap: 8px; }
+      #cgu-overlay-panel .cgu-tab { padding: 2px 9px; border-radius: 999px; background: var(--cgu-tab-bg); border: 1px solid var(--cgu-tab-border); color: var(--cgu-tab-ink); font-size: 11.5px; font-weight: 700; }
       #cgu-overlay-panel h2, #cgu-overlay-panel h3, #cgu-overlay-panel p { margin: 0; color: inherit; }
-      #cgu-overlay-panel h2 { font-size: 14.5px; font-weight: 700; }
-      #cgu-overlay-panel h3 { font-size: 13px; font-weight: 700; }
-      #cgu-overlay-panel small, #cgu-overlay-panel .cgu-muted { color: var(--cgu-muted); font-size: 11px; }
-      #cgu-overlay-panel .cgu-section { margin-top: 12px; }
-      #cgu-overlay-panel .cgu-section + .cgu-section { padding-top: 11px; border-top: 1px solid var(--cgu-border); }
-      #cgu-overlay-panel .cgu-title { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+      #cgu-overlay-panel h2 { font-size: 16px; font-weight: 700; }
+      #cgu-overlay-panel h3 { font-size: 14px; font-weight: 700; }
+      #cgu-overlay-panel small, #cgu-overlay-panel .cgu-muted { color: var(--cgu-muted); font-size: 12.5px; line-height: 1.55; }
+      #cgu-overlay-panel .cgu-section { margin-top: 16px; }
+      #cgu-overlay-panel .cgu-section + .cgu-section { padding-top: 15px; border-top: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
       #cgu-overlay-panel .cgu-title > :last-child { text-align: right; }
-      #cgu-overlay-panel details { margin-top: 8px; }
-      #cgu-overlay-panel summary { color: var(--cgu-primary); cursor: pointer; font-weight: 600; font-size: 12.5px; }
+      #cgu-overlay-panel details { margin-top: 10px; }
+      #cgu-overlay-panel summary { color: var(--cgu-primary); cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 3px 0; }
       #cgu-overlay-panel summary:hover { color: var(--cgu-primary-hover); }
-      #cgu-overlay-panel .cgu-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 9px; margin: 8px 0; }
+      #cgu-overlay-panel .cgu-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin: 10px 0; }
       #cgu-overlay-panel select, #cgu-overlay-panel input[type=number] {
-        display: block; width: 100%; min-width: 0; border: 1px solid var(--cgu-border-strong); border-radius: 7px;
-        padding: 4px 7px; background: var(--cgu-surface); color: inherit; font-size: 12px;
+        display: block; width: 100%; min-width: 0; border: 1px solid var(--cgu-border-strong); border-radius: 8px;
+        padding: 6px 9px; margin-top: 4px; background: var(--cgu-surface); color: inherit; font-size: 13px;
         transition: border-color 140ms ease, box-shadow 140ms ease;
       }
       #cgu-overlay-panel select:focus, #cgu-overlay-panel input[type=number]:focus {
         outline: none; border-color: var(--cgu-primary); box-shadow: 0 0 0 2px rgba(91, 43, 134, 0.16);
       }
-      #cgu-overlay-panel button, #cgu-overlay-toggle {
-        border: 1px solid var(--cgu-border-strong); border-radius: 7px; padding: 3px 9px;
+      #cgu-overlay-panel button {
+        border: 1px solid var(--cgu-border-strong); border-radius: 8px; padding: 5px 11px;
         background: var(--cgu-surface); color: var(--cgu-primary);
-        font: 600 11.5px/1.55 "Noto Sans TC", "PingFang TC", system-ui, sans-serif; cursor: pointer;
+        font: 600 12.5px/1.5 "Noto Sans TC", "PingFang TC", system-ui, sans-serif; cursor: pointer;
         transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
       }
-      #cgu-overlay-panel button:hover:not(:disabled), #cgu-overlay-toggle:hover {
+      #cgu-overlay-panel button:hover:not(:disabled) {
         background: var(--cgu-primary-soft); border-color: var(--cgu-primary);
       }
-      #cgu-overlay-panel button[type=submit] {
-        background: var(--cgu-primary); border-color: var(--cgu-primary); color: #ffffff;
+      #cgu-overlay-panel button[type=submit], #cgu-overlay-panel button.cgu-btn-primary {
+        background: var(--cgu-primary-btn-bg); border-color: var(--cgu-primary-btn-bg); color: #ffffff;
       }
-      #cgu-overlay-panel button[type=submit]:hover:not(:disabled) {
-        background: var(--cgu-primary-hover); border-color: var(--cgu-primary-hover);
+      #cgu-overlay-panel button[type=submit]:hover:not(:disabled), #cgu-overlay-panel button.cgu-btn-primary:hover:not(:disabled) {
+        background: var(--cgu-primary-btn-hover); border-color: var(--cgu-primary-btn-hover);
       }
       #cgu-overlay-panel button:disabled { opacity: 0.55; cursor: default; }
-      #cgu-overlay-toggle { margin-top: 6px; box-shadow: 0 2px 6px rgba(44, 35, 28, 0.08); }
+      #cgu-overlay-toggle {
+        position: fixed; right: 22px; bottom: 24px; z-index: 9999;
+        width: 52px; height: 52px; padding: 0; border-radius: 50%;
+        display: inline-flex; align-items: center; justify-content: center;
+        border: 2px solid #f0c988; background: linear-gradient(135deg, #5b2b86 0%, #7a3db3 100%);
+        color: #ffffff; cursor: pointer;
+        box-shadow: 0 6px 22px rgba(91, 43, 134, 0.38);
+        transition: transform 160ms ease, box-shadow 160ms ease;
+      }
+      #cgu-overlay-toggle:hover { transform: scale(1.07); box-shadow: 0 8px 26px rgba(91, 43, 134, 0.48); }
+      #cgu-overlay-toggle:focus-visible { outline: 2px solid #5b2b86; outline-offset: 3px; }
+      #cgu-overlay-panel .cgu-filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 10px; padding: 8px 11px; border-radius: 8px; background: var(--cgu-surface); border: 1px solid var(--cgu-border); font-size: 13px; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-filter-bar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; }
+      #cgu-overlay-panel .cgu-filter-bar input[type=checkbox] { accent-color: var(--cgu-primary); width: 15px; height: 15px; }
+      .cgu-course-table tr.cgu-filtered-out { display: none !important; }
       #cgu-overlay-panel button:focus-visible, #cgu-overlay-panel a:focus-visible, .cgu-overlay-actions :focus-visible { outline: 2px solid var(--cgu-primary); outline-offset: 2px; }
-      #cgu-overlay-panel .cgu-progress { display: grid; grid-template-columns: minmax(83px, 1fr) 1.5fr minmax(60px, auto); gap: 6px; align-items: center; margin: 4px 0; font-size: 11.5px; }
-      #cgu-overlay-panel .cgu-progress .cgu-status { text-align: right; }
-      #cgu-overlay-panel .cgu-bar { height: 9px; overflow: hidden; border-radius: 999px; background: var(--cgu-surface-soft); }
+      #cgu-overlay-panel .cgu-progress { display: flex; flex-direction: column; gap: 4px; margin: 9px 0; font-size: 13px; }
+      #cgu-overlay-panel .cgu-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-progress-label { font-weight: 600; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-progress .cgu-status { text-align: right; font-size: 12.5px; }
+      #cgu-overlay-panel .cgu-bar { display: block; width: 100%; height: 9px; overflow: hidden; border-radius: 999px; background: var(--cgu-surface-soft); }
       #cgu-overlay-panel .cgu-bar > span { display: block; height: 100%; background: var(--cgu-accent-preview); border-radius: 999px; }
       #cgu-overlay-panel .cgu-bar > span > i { display: block; height: 100%; background: var(--cgu-accent); border-radius: 999px; }
-      #cgu-overlay-panel .cgu-week { display: grid; grid-template-columns: 21px repeat(var(--days), minmax(0, 1fr)); grid-auto-rows: minmax(24px, auto); gap: 3px; isolation: isolate; }
-      #cgu-overlay-panel .cgu-period, #cgu-overlay-panel .cgu-day { position: relative; align-self: center; text-align: center; color: var(--cgu-muted); font-size: 11px; font-weight: 600; }
-      #cgu-overlay-panel .cgu-slot { background: var(--cgu-surface-soft); border-radius: 4px; min-width: 0; }
-      #cgu-overlay-panel .cgu-meeting { z-index: 1; overflow: hidden; border-radius: 6px; padding: 2px 4px; background: var(--cgu-accent-soft); border-left: 3px solid var(--cgu-accent); color: #4a2a00; font-size: 10px; font-weight: 600; line-height: 1.22; }
+      #cgu-overlay-panel .cgu-week { display: grid; grid-template-columns: 24px repeat(var(--days), minmax(0, 1fr)); grid-auto-rows: minmax(28px, auto); gap: 3px; isolation: isolate; }
+      #cgu-overlay-panel .cgu-period, #cgu-overlay-panel .cgu-day { position: relative; align-self: center; text-align: center; color: var(--cgu-muted); font-size: 12px; font-weight: 600; }
+      #cgu-overlay-panel .cgu-slot { background: var(--cgu-surface-soft); border-radius: 5px; min-width: 0; }
+      #cgu-overlay-panel .cgu-meeting { z-index: 1; overflow: hidden; border-radius: 6px; padding: 3px 5px; background: var(--cgu-accent-soft); border-left: 3px solid var(--cgu-accent); color: var(--cgu-accent-ink); font-size: 11.5px; font-weight: 600; line-height: 1.28; }
       #cgu-overlay-panel .cgu-meeting.cgu-conflict { z-index: 2; background: var(--cgu-danger); border-left-color: #7c181e; color: #ffffff; font-weight: 700; }
       #cgu-overlay-panel .cgu-conflict-text, #cgu-overlay-panel .cgu-missing { color: var(--cgu-danger); }
       #cgu-overlay-panel .cgu-met { color: var(--cgu-success); font-weight: 600; }
-      #cgu-overlay-panel .cgu-next { color: var(--cgu-primary); font-weight: 700; }
-      #cgu-overlay-panel .cgu-list { list-style: none; padding: 0; margin: 5px 0 0; }
-      #cgu-overlay-panel .cgu-list li { padding: 5px 0; border-bottom: 1px solid var(--cgu-border); overflow-wrap: anywhere; }
+      #cgu-overlay-panel .cgu-next { color: var(--cgu-primary); font-weight: 700; font-size: 13.5px; margin: 6px 0; }
+      #cgu-overlay-panel .cgu-list { list-style: none; padding: 0; margin: 6px 0 0; }
+      #cgu-overlay-panel .cgu-list li { padding: 7px 0; border-bottom: 1px solid var(--cgu-border); overflow-wrap: anywhere; font-size: 13px; }
       #cgu-overlay-panel .cgu-list li:last-child { border-bottom: 0; }
-      #cgu-overlay-panel .cgu-list button { margin-left: 5px; }
+      #cgu-overlay-panel .cgu-list button { margin-left: 6px; }
       #cgu-overlay-panel a { color: var(--cgu-primary); text-decoration-color: rgba(91, 43, 134, 0.4); }
       #cgu-overlay-panel a:hover { color: var(--cgu-primary-hover); text-decoration-color: currentColor; }
-      #cgu-overlay-panel .cgu-rule { display: grid; gap: 4px; }
+      #cgu-overlay-panel .cgu-rule { display: grid; gap: 6px; }
       #cgu-overlay-panel .cgu-rule select { width: max-content; }
-      #cgu-overlay-panel input[type=file] { display: block; max-width: 100%; margin-top: 5px; font-size: 12px; }
-      #cgu-overlay-panel .cgu-fields label { min-width: 0; font-size: 11.5px; color: var(--cgu-muted); }
-      #cgu-overlay-panel .cgu-transcript-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 5px 0; }
-      #cgu-overlay-panel .cgu-transcript { display: grid; gap: 4px; }
+      #cgu-overlay-panel input[type=file] { display: block; max-width: 100%; margin-top: 6px; font-size: 12.5px; }
+      #cgu-overlay-panel .cgu-fields label { min-width: 0; font-size: 12.5px; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-transcript-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+      #cgu-overlay-panel .cgu-transcript { display: grid; gap: 6px; }
       #cgu-overlay-panel input[readonly] { background: var(--cgu-surface-soft); }
-      #cgu-overlay-panel .cgu-source-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-source-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--cgu-border); }
       .cgu-overlay-actions { white-space: nowrap; }
       .cgu-overlay-actions > * {
         display: inline-block; margin-right: 4px; padding: 2px 7px; border: 1px solid #d1bfa3; border-radius: 6px;
@@ -309,8 +373,6 @@
       .cgu-overlay-actions > button[aria-pressed="true"]:not(:disabled) { background: #f0e7f7; border-color: #c5a8df; color: #5b2b86; }
       .cgu-overlay-actions > button[aria-pressed="true"]:not(:disabled):hover { background: #e5d5f2; border-color: #5b2b86; }
       .cgu-overlay-actions > button:disabled { cursor: default; background: #f3ece1; border-color: #e2d6c3; color: #6e6052; opacity: 0.85; }
-      .cgu-overlay-actions > a { border-color: #f0c988; background: #fff2db; color: #7a4400; }
-      .cgu-overlay-actions > a:hover { background: #ffe4b3; border-color: #e08200; color: #4a2a00; }
       .cgu-course-table { font-size: 12px; line-height: 1.45; }
       .cgu-course-table :is(th, td) { padding: 6px 5px; }
       .cgu-course-table th { color: #4a3f35; background: #f3ece1; white-space: nowrap; font-weight: 600; }
@@ -320,9 +382,9 @@
       .cgu-course-table .cgu-row-conflict { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #b82e35; color: #ffffff; font-weight: 700; font-size: 10px; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice { display: inline-block; margin: 2px 0 0 4px; padding: 1px 6px; border-radius: 999px; background: #f3ece1; color: #5e5043; font-size: 10px; font-weight: 600; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice.cgu-recommended { background: #f0e7f7; color: #5b2b86; }
-      @media (max-width: 1000px) {
+      @media (max-width: 1180px) {
         .cgu-layout { grid-template-columns: minmax(0, 1fr); }
-        #cgu-overlay-panel { grid-column: 1; grid-row: auto; margin-bottom: 12px; }
+        #cgu-overlay-panel { position: relative; top: auto; max-height: none; overflow: hidden; grid-column: 1; grid-row: auto; margin-bottom: 12px; }
       }
     `;
     targetDocument.head.append(style);
@@ -335,9 +397,32 @@
     panel = el("aside");
     panel.id = DASHBOARD_ID;
     panel.setAttribute("aria-label", "選課輔助");
-    toggle = button("顯示選課輔助", "", () => setPanelOpen(true));
+    toggle = button("", "", () => setPanelOpen(true));
     toggle.id = "cgu-overlay-toggle";
+    toggle.title = "開啟 CGU 選課輔助";
+    toggle.setAttribute("aria-label", "開啟 CGU 選課輔助");
     toggle.setAttribute("aria-controls", DASHBOARD_ID);
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "24");
+    svg.setAttribute("height", "24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    for (const [tag, attrs] of [
+      ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2.5" }],
+      ["line", { x1: "3", y1: "9", x2: "21", y2: "9" }],
+      ["line", { x1: "9", y1: "9", x2: "9", y2: "20" }],
+      ["line", { x1: "15", y1: "9", x2: "15", y2: "20" }],
+    ]) {
+      const node = document.createElementNS(svgNS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      svg.append(node);
+    }
+    toggle.append(svg);
   }
 
   function setPanelOpen(open) {
@@ -358,13 +443,29 @@
     layout.classList.toggle("cgu-hidden", !state.open);
   }
 
+  let gradeAutoImported = false;
+
   function mountGradePanel() {
     const layout = document.querySelector("main #tab0 table")?.closest(".container");
-    if (!layout || panel.parentElement === layout) return;
-    panel.parentElement?.classList.remove("cgu-layout", "cgu-hidden");
-    layout.classList.add("cgu-layout");
-    layout.append(toggle, panel);
-    layout.classList.toggle("cgu-hidden", !state.open);
+    if (!layout) return;
+    if (panel.parentElement !== layout) {
+      panel.parentElement?.classList.remove("cgu-layout", "cgu-hidden");
+      layout.classList.add("cgu-layout");
+      layout.append(toggle, panel);
+      layout.classList.toggle("cgu-hidden", !state.open);
+    }
+    if (!gradeAutoImported) {
+      const data = transcriptReader?.readPage(document);
+      if (data?.rows?.length) {
+        gradeAutoImported = true;
+        try {
+          saveTranscript(cohortReady() ? { ...data, cohort: profileKey() } : data);
+          announce(`已自動匯入 ${data.rows.length} 筆成績或抵免紀錄。`);
+        } catch (_) {
+          // User can still trigger manual import.
+        }
+      }
+    }
   }
 
   function parseTerm(value) {
@@ -500,17 +601,6 @@
     }
   }
 
-  function dcardLink(course) {
-    const link = el("a", "", "Dcard ↗");
-    const url = new URL("https://www.dcard.tw/f/cgu/search");
-    url.searchParams.set("query", course.name);
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.setAttribute("aria-label", `在 Dcard 長庚板搜尋 ${course.name}`);
-    return link;
-  }
-
   const rowData = new WeakMap();
 
   function markAdvice(entries) {
@@ -558,8 +648,8 @@
     ]));
     if (columns.sectionId < 0 || columns.name < 0) return "";
     table.classList.add("cgu-course-table");
-    if (!header.querySelector(".cgu-overlay-actions")) {
-      header.append(el("th", "cgu-overlay-actions", "排課／評價"));
+    if (!official && !header.querySelector(".cgu-overlay-actions")) {
+      header.append(el("th", "cgu-overlay-actions", "排課"));
     }
     const adviceRows = [];
     const chosen = new Set(coursesInTerm().map(courseKey));
@@ -573,22 +663,17 @@
       title?.classList.add("cgu-course-name");
       row.cells[columns.departmentName]?.classList.add("cgu-department");
       let actions = row.querySelector(".cgu-overlay-actions");
-      if (!actions) {
+      if (!official && !actions) {
         actions = el("td", "cgu-overlay-actions");
-        if (!official) actions.append(button("加入課表", "", () => {
+        actions.append(button("加入課表", "", () => {
           if (rowData.has(row)) void toggleCourse(rowData.get(row));
         }));
         row.append(actions);
       }
-      const anchor = actions.querySelector("a");
-      if (anchor?.getAttribute("aria-label") !== `在 Dcard 長庚板搜尋 ${data.name}`) {
-        anchor?.remove();
-        actions.append(dcardLink(data));
-      }
       const key = courseKey(data);
       const booked = state.booked.has(key);
       const selected = state.selected.has(key);
-      const action = actions.querySelector("button");
+      const action = actions?.querySelector("button");
       const label = booked ? "已在校方志願" : selected ? "移除課表" : "加入課表";
       if (action) {
         if (action.textContent !== label) action.textContent = label;
@@ -598,12 +683,12 @@
       }
       const conflicting = conflictsFor(state.booked.get(key) || state.selected.get(key) || data);
       row.classList.toggle("cgu-overlap", conflicting.length > 0);
-      let badge = actions.querySelector(".cgu-row-conflict");
+      let badge = actions?.querySelector(".cgu-row-conflict");
       badge ||= title?.querySelector(".cgu-row-conflict");
       if (conflicting.length) {
         if (!badge) {
           badge = el("span", "cgu-row-conflict", "衝堂");
-          (title || actions).append(badge);
+          (title || actions)?.append(badge);
         }
         badge.title = conflicting.map((course) => course.name).join("、");
         badge.setAttribute("aria-label", `與 ${badge.title} 衝堂`);
@@ -611,10 +696,26 @@
       if (!official) {
         const advice = courseAdvice && data.term === state.term && data.courseType === "elective"
           ? graduation.assessCandidate(state.rules, courseAdvice.profile, data, data.term, courseAdvice.result) : null;
-        adviceRows.push({ data, title, assessment: advice, conflict: conflicting.length > 0 || chosen.has(key) });
+        adviceRows.push({ row, data, title, assessment: advice, conflict: conflicting.length > 0 || chosen.has(key), hasConflict: conflicting.length > 0, isPicked: booked || selected });
       }
     }
-    if (!official) markAdvice(adviceRows);
+    if (!official) {
+      markAdvice(adviceRows);
+      const missingRequired = new Set((courseAdvice?.profile?.analysis?.missingRequired || []).map(normalize));
+      const allRequired = new Set((courseAdvice?.result?.program?.requiredCourses || []).map((c) => normalize(c.name)));
+      for (const entry of adviceRows) {
+        const { row, data, assessment, hasConflict, isPicked } = entry;
+        let hide = false;
+        if (state.hideConflicts && hasConflict && !isPicked) hide = true;
+        if (!hide && state.onlyNeeded && courseAdvice && !isPicked) {
+          const normName = normalize(data.name);
+          const neededRequired = missingRequired.size ? missingRequired.has(normName) : allRequired.has(normName);
+          const neededElective = assessment?.status === "recommended";
+          if (!neededRequired && !neededElective) hide = true;
+        }
+        row.classList.toggle("cgu-filtered-out", hide);
+      }
+    }
     return resultsTerm;
   }
 
@@ -826,6 +927,30 @@
       search.rel = "noopener noreferrer";
       section.append(search);
     }
+    const filterBar = el("div", "cgu-filter-bar");
+    const conflictToggle = el("input");
+    conflictToggle.type = "checkbox";
+    conflictToggle.checked = state.hideConflicts;
+    conflictToggle.addEventListener("change", () => {
+      state.hideConflicts = conflictToggle.checked;
+      updatePage();
+    });
+    const conflictLabel = el("label");
+    conflictLabel.append(conflictToggle, " 隱藏衝堂");
+    filterBar.append(conflictLabel);
+    if (profileData.departmentId && profileData.entryYear) {
+      const neededToggle = el("input");
+      neededToggle.type = "checkbox";
+      neededToggle.checked = state.onlyNeeded;
+      neededToggle.addEventListener("change", () => {
+        state.onlyNeeded = neededToggle.checked;
+        updatePage();
+      });
+      const neededLabel = el("label");
+      neededLabel.append(neededToggle, " 只看我需要的課");
+      filterBar.append(neededLabel);
+    }
+    section.append(filterBar);
     return section;
   }
 
@@ -893,6 +1018,26 @@
       fields.append(wrapper);
     }
     details.append(fields);
+    const detectRow = el("div", "cgu-transcript-actions");
+    if (detectedCohort) {
+      const matchedId = profileDetect?.matchDepartmentId(detectedCohort.departmentRaw, state.rules.departments);
+      const matchedYear = String(detectedCohort.entryYear || "");
+      const alreadyApplied = matchedId === profileData.departmentId && matchedYear === profileData.entryYear;
+      if (matchedId && matchedYear && !alreadyApplied) {
+        detectRow.append(button(`套用偵測：${detectedCohort.departmentRaw}・${matchedYear} 入學`, "", () => {
+          applyDetectedCohort(true);
+          refresh();
+        }));
+      }
+    }
+    if (!profile.departmentId || !profile.entryYear) {
+      const link = el("a", "", "從個人課表自動偵測（開啟 /stucourse ↗）");
+      link.href = "https://catalog.cgu.edu.tw/stucourse";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      detectRow.append(link);
+    }
+    if (detectRow.childNodes.length) details.append(detectRow);
     if (!profile.departmentId || !profile.entryYear) return details;
     details.append(el("p", "cgu-muted", profile.analysis
       ? "已對應的學分來自成績查詢。待確認欄位可依校方採認結果補填。"
@@ -902,7 +1047,7 @@
     const domains = el("div", "cgu-fields");
     const credits = { ...CREDIT_FIELDS };
     const program = getPrograms().find((item) => item.programName === profile.programName);
-    if (program?.rules?.some((rule) => ["department_elective_minimum", "own_elective_min"].includes(rule.key))) credits.department_elective = "系內選修";
+    if (program?.rules?.some((rule) => ["department_elective_minimum", "own_elective_min", "own_professional_elective_min"].includes(rule.key))) credits.department_elective = "系內選修";
     if (program?.rules?.some((rule) => ["external_elective_max", "other_department_elective_limit"].includes(rule.key))) {
       credits.external_elective = "採計他系選修";
     }
@@ -1002,13 +1147,51 @@
     }
   }
 
+  async function syncTranscriptFromApi(silent = false) {
+    if (importInProgress || !transcriptReader?.fromApi) return false;
+    if (location.origin !== "https://catalog.cgu.edu.tw") {
+      if (!silent) announce("請於 catalog.cgu.edu.tw 頁面執行自動同步，或點擊開啟成績查詢。");
+      return false;
+    }
+    importInProgress = true;
+    if (!silent) announce("正在從校方系統自動同步歷年成績與抵免紀錄…");
+    try {
+      const [gradeRes, transferRes] = await Promise.all([
+        fetch(`${CATALOG_API}Course/GetStudentGrade`, { credentials: "include", signal: AbortSignal.timeout(12000) }),
+        fetch(`${CATALOG_API}Course/GetStudentUnderStudies`, { credentials: "include", signal: AbortSignal.timeout(12000) }).catch(() => null),
+      ]);
+      if (!gradeRes.ok) throw new Error(`HTTP ${gradeRes.status}`);
+      const grades = await gradeRes.json();
+      const transfers = transferRes?.ok ? await transferRes.json().catch(() => null) : null;
+      const parsed = transcriptReader.fromApi(grades, transfers);
+      if (!parsed) {
+        if (!silent) announce("尚未讀到成績（請先登入長庚選課系統）。");
+        return false;
+      }
+      saveTranscript(cohortReady() ? { ...parsed, cohort: profileKey() } : parsed);
+      announce(`已自動同步 ${parsed.rows.length} 筆成績或抵免紀錄。`);
+      return true;
+    } catch (_) {
+      if (!silent) announce("自動同步失敗，請確認已登入校方系統或開啟成績查詢手動匯入。");
+      return false;
+    } finally {
+      importInProgress = false;
+      if (!silent) refresh(false);
+    }
+  }
+
   function renderTranscript(profile) {
     const section = el("section", "cgu-section cgu-transcript");
     section.append(heading("成績查詢與實得學分", transcript?.importedAt ? new Date(transcript.importedAt).toLocaleDateString("zh-TW") : ""));
     const actions = el("div", "cgu-transcript-actions");
-    if (isGrade()) actions.append(button("匯入本頁成績", "", importTranscript));
-    else {
-      const link = el("a", "", transcript ? "開啟成績查詢並更新 ↗" : "開啟成績查詢以匯入 ↗");
+    if (isGrade()) {
+      const btn = button("重新匯入本頁成績", "cgu-btn-primary", importTranscript);
+      actions.append(btn);
+    } else {
+      const syncBtn = button(importInProgress ? "同步中…" : (transcript ? "重新同步成績" : "自動同步成績"), "cgu-btn-primary", () => void syncTranscriptFromApi(false));
+      syncBtn.disabled = importInProgress;
+      actions.append(syncBtn);
+      const link = el("a", "", "開啟成績查詢 ↗");
       link.href = new URL("/stugrade", location.origin);
       link.target = "_blank";
       link.rel = "noopener noreferrer";
@@ -1096,7 +1279,21 @@
     const { label, target, earned, completedLowerBound, projected, missing, status, unit = "學分" } = rule;
     const shownEarned = earned ?? completedLowerBound;
     const line = el("div", "cgu-progress");
-    line.append(el("span", "", label));
+    const head = el("div", "cgu-progress-head");
+    head.append(el("span", "cgu-progress-label", label));
+    const excess = shownEarned != null && target != null ? Number((shownEarned - target).toFixed(6)) : 0;
+    const statusText = status === "met" ? (excess > 0 ? `${earned == null ? "至少" : ""}超過 ${formatNumber(excess)} ${unit}` : "✓ 達成") : status === "missing" && missing != null
+      ? `缺 ${formatNumber(missing)} ${unit}` : "待確認";
+    const outcome = el("span", `cgu-status cgu-${status}`, rule.maximum && shownEarned != null ?
+      (shownEarned >= target ? "已達採認上限" : "已採計") : statusText);
+    if (target != null) outcome.append(el("small", "", ` ｜${shownEarned == null ? "待確認" : `${earned == null ? "至少 " : ""}${formatNumber(shownEarned)}`} / ${formatNumber(target)} ${unit}`));
+    if (projected != null && projected > (earned ?? 0)) {
+      const preview = rule.maximum ? `暫選後採計 ${formatNumber(projected)}` : rule.projectedMissing == null ? formatNumber(projected) :
+        rule.projectedMissing === 0 ? "預計達成" : `暫選後缺 ${formatNumber(rule.projectedMissing)}`;
+      outcome.append(el("small", "", ` ｜${preview}`));
+    }
+    head.append(outcome);
+    line.append(head);
     const bar = el("span", "cgu-bar");
     bar.setAttribute("aria-hidden", "true");
     if (target > 0 && shownEarned != null) {
@@ -1109,18 +1306,6 @@
       bar.append(preview);
     }
     line.append(bar);
-    const excess = shownEarned != null && target != null ? Number((shownEarned - target).toFixed(6)) : 0;
-    const statusText = status === "met" ? (excess > 0 ? `${earned == null ? "至少" : ""}超過 ${formatNumber(excess)} ${unit}` : "✓ 達成") : status === "missing" && missing != null
-      ? `缺 ${formatNumber(missing)} ${unit}` : "待確認";
-    const outcome = el("span", `cgu-status cgu-${status}`, rule.maximum && shownEarned != null ?
-      (shownEarned >= target ? "已達採認上限" : "已採計") : statusText);
-    if (target != null) outcome.append(el("small", "", ` ｜${shownEarned == null ? "待確認" : `${earned == null ? "至少 " : ""}${formatNumber(shownEarned)}`} / ${formatNumber(target)} ${unit}`));
-    if (projected != null && projected > (earned ?? 0)) {
-      const preview = rule.maximum ? `暫選後採計 ${formatNumber(projected)}` : rule.projectedMissing == null ? formatNumber(projected) :
-        rule.projectedMissing === 0 ? "預計達成" : `暫選後缺 ${formatNumber(rule.projectedMissing)}`;
-      outcome.append(el("small", "", ` ｜${preview}`));
-    }
-    line.append(outcome);
     return line;
   }
 
@@ -1384,6 +1569,42 @@
         required.append(courses);
         section.append(required);
       }
+      if (profile.analysis?.contributions?.length) {
+        const detailBuckets = [
+          ["required", "系必修"],
+          ["department_elective", "系內選修"],
+          ["external_elective", "他系選修"],
+          ["general", "通識"],
+          ["free", "自由學分"],
+        ];
+        const grouped = detailBuckets
+          .map(([key, label]) => ({
+            key,
+            label,
+            items: profile.analysis.contributions.filter((item) => (item.applied?.[key] ?? 0) > 0),
+          }))
+          .filter((group) => group.items.length > 0);
+        if (grouped.length) {
+          const details = rememberDetails("credit-details", `查看各類學分採計明細（${profile.analysis.contributions.length} 門）`);
+          for (const group of grouped) {
+            const sum = group.items.reduce((acc, item) => acc + (item.applied?.[group.key] ?? 0), 0);
+            details.append(el("p", "cgu-muted", `${group.label}（${formatNumber(sum)} 學分）`));
+            const list = el("ul", "cgu-list");
+            for (const item of group.items) {
+              const appliedVal = item.applied?.[group.key] ?? item.credits;
+              const tags = [
+                item.course.term,
+                `${formatNumber(appliedVal)} 學分`,
+                item.course.kind === "transfer" ? "抵免" : "",
+                item.course.waivedCourse ? `抵「${item.course.waivedCourse}」` : "",
+              ].filter(Boolean);
+              list.append(el("li", "", `${item.course.name} ・${tags.join("・")}`));
+            }
+            details.append(list);
+          }
+          section.append(details);
+        }
+      }
       for (const source of result.program?.sources || []) appendSource(section, source);
       if (result.program?.coverage === "missing") {
         for (const reference of state.rules.programs.filter((item) =>
@@ -1460,12 +1681,107 @@
     }
   }
 
+  function applyDetectedCohort(force = false) {
+    if (!detectedCohort || !state.rules || !profileDetect) return false;
+    if (!force && profileData.departmentId && profileData.entryYear) return false;
+    const departmentId = profileDetect.matchDepartmentId(detectedCohort.departmentRaw, state.rules.departments);
+    const entryYear = detectedCohort.entryYear ? String(detectedCohort.entryYear) : "";
+    let changed = false;
+    if (departmentId && (force || !profileData.departmentId)) {
+      profileData.departmentId = departmentId;
+      changed = true;
+    }
+    if (entryYear && (force || !profileData.entryYear)) {
+      profileData.entryYear = entryYear;
+      changed = true;
+    }
+    if (changed) {
+      const programs = getPrograms();
+      profileData.programName = programs.length === 1 ? programs[0].programName : "";
+      if (transcript && !transcript.cohort && cohortReady()) {
+        saveTranscript({ ...transcript, cohort: profileKey() });
+      }
+      persist();
+    }
+    return changed;
+  }
+
+  function saveDetectedCohort(cohort) {
+    if (!cohort?.departmentRaw || !cohort?.entryYear) return;
+    const normalized = { departmentRaw: cohort.departmentRaw, entryYear: cohort.entryYear };
+    if (detectedCohort &&
+        detectedCohort.departmentRaw === normalized.departmentRaw &&
+        detectedCohort.entryYear === normalized.entryYear) return;
+    detectedCohort = normalized;
+    if (hasChromeStorage()) {
+      void chrome.storage.local.set({ [DETECTED_COHORT_KEY]: normalized }).catch(() => {});
+    }
+  }
+
+  async function readDetectedCohort() {
+    try {
+      if (!hasChromeStorage()) return;
+      const stored = await chrome.storage.local.get(DETECTED_COHORT_KEY);
+      const value = stored?.[DETECTED_COHORT_KEY];
+      if (value?.departmentRaw && value?.entryYear) {
+        detectedCohort = { departmentRaw: value.departmentRaw, entryYear: value.entryYear };
+      }
+    } catch (_) {
+      // Ignore storage read errors.
+    }
+  }
+
+  async function probeStuCourseCohort() {
+    if (!profileDetect || detectedCohort || (profileData.departmentId && profileData.entryYear)) return;
+    if (location.origin !== "https://catalog.cgu.edu.tw") return;
+    try {
+      const response = await fetch("https://catalog.cgu.edu.tw/stucourse", {
+        credentials: "include",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return;
+      const html = await response.text();
+      const found = profileDetect.extractCohortFromHtml(html);
+      if (found) {
+        saveDetectedCohort(found);
+        if (applyDetectedCohort(false)) refresh(false);
+      }
+    } catch (_) {
+      // Silent best-effort probe; user can still select manually or visit /stucourse.
+    }
+  }
+
+  let stuCourseWatching = false;
+
+  function watchStuCoursePage() {
+    if (stuCourseWatching || !profileDetect || !isStuCourse()) return;
+    stuCourseWatching = true;
+    const scan = () => {
+      const found = profileDetect.extractCohortFromDocument(document);
+      if (found) {
+        saveDetectedCohort(found);
+        return true;
+      }
+      return false;
+    };
+    if (scan()) return;
+    const observer = new MutationObserver(() => {
+      if (scan()) observer.disconnect();
+    });
+    observer.observe(document.getElementById("root") || document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }
+
   function applyRules(rules) {
     if (rules?.version !== 1 || !["departments", "programs", "general", "courses"].every((key) => Array.isArray(rules[key]))) {
       throw new Error("規則格式不符");
     }
     state.rules = rules;
     state.rulesError = "";
+    applyDetectedCohort(false);
     const programs = getPrograms();
     if (!programs.some(({ programName }) => programName === profileData.programName)) {
       const oldKey = profileKey();
@@ -1522,20 +1838,42 @@
   async function boot() {
     if (booted || !isSupportedPage() || document.getElementById("cgu-overlay-style")) return;
     booted = true;
-    await Promise.all([restore(), readSavedTranscript()]);
+    await Promise.all([restore(), readSavedTranscript(), readDetectedCohort()]);
     injectStyle();
     createShell();
     renderPanel();
     updatePage();
+    void probeStuCourseCohort();
+    if (!transcript && !isGrade()) void syncTranscriptFromApi(true);
     if (!isGrade() || profileData.departmentId) void loadRules();
     if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName !== "local" || !changes[TRANSCRIPT_KEY]) return;
-        const next = changes[TRANSCRIPT_KEY].newValue ?? null;
-        const normalizedNext = Array.isArray(next?.rows) ? next : null;
-        if (JSON.stringify(normalizedNext) === JSON.stringify(transcript)) return;
-        transcript = normalizedNext;
-        refresh(false);
+        if (areaName !== "local") return;
+        let shouldRefresh = false;
+        if (changes[TRANSCRIPT_KEY]) {
+          const next = changes[TRANSCRIPT_KEY].newValue ?? null;
+          const normalizedNext = Array.isArray(next?.rows) ? next : null;
+          if (JSON.stringify(normalizedNext) !== JSON.stringify(transcript)) {
+            transcript = normalizedNext;
+            shouldRefresh = true;
+          }
+        }
+        if (changes[DETECTED_COHORT_KEY]) {
+          const nextCohort = changes[DETECTED_COHORT_KEY].newValue ?? null;
+          if (nextCohort?.departmentRaw && nextCohort?.entryYear) {
+            detectedCohort = { departmentRaw: nextCohort.departmentRaw, entryYear: nextCohort.entryYear };
+            if (applyDetectedCohort(false)) shouldRefresh = true;
+            else shouldRefresh = true;
+          }
+        }
+        if (changes[STORAGE_KEY]) {
+          const nextSaved = changes[STORAGE_KEY].newValue;
+          if (nextSaved && typeof nextSaved.open === "boolean" && nextSaved.open !== state.open) {
+            state.open = nextSaved.open;
+            shouldRefresh = true;
+          }
+        }
+        if (shouldRefresh) refresh(false);
       });
     }
     let pending;
@@ -1552,9 +1890,11 @@
     });
   }
 
+  if (isStuCourse()) watchStuCoursePage();
   if (isSupportedPage()) void boot();
   else {
     const router = new MutationObserver(() => {
+      if (isStuCourse()) watchStuCoursePage();
       if (isSupportedPage()) {
         router.disconnect();
         void boot();

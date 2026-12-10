@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CGU 選課輔助",
-  "version": "0.5.1",
-  "description": "在長庚大學課程預選與課程查詢頁顯示志願課表、衝堂檢查、畢業進度與 Dcard 搜尋連結",
+  "version": "0.6.0",
+  "description": "在長庚大學課程預選與課程查詢頁顯示志願課表、衝堂檢查與畢業進度試算",
   "permissions": [
     "storage"
   ],
@@ -40,6 +40,7 @@
         "lib/graduation.js",
         "lib/transcript.js",
         "lib/sqlite_rules.js",
+        "lib/profile_detect.js",
         "content/overlay.js"
       ],
       "run_at": "document_idle",

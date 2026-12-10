@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --cgu-bg: #fbf7f0;
   --cgu-surface: #ffffff;
   --cgu-surface-soft: #f3ece1;
@@ -9,10 +10,37 @@
   --cgu-primary: #5b2b86;
   --cgu-primary-hover: #4a216f;
   --cgu-primary-soft: #f0e7f7;
+  --cgu-primary-btn-bg: #5b2b86;
+  --cgu-primary-btn-hover: #4a216f;
   --cgu-accent: #e08200;
   --cgu-accent-soft: #fff2db;
+  --cgu-accent-border: #f0c988;
+  --cgu-accent-ink: #7a4400;
   --cgu-success: #236b38;
   --cgu-danger: #b82e35;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cgu-bg: #1b1822;
+    --cgu-surface: #25212f;
+    --cgu-surface-soft: #2f2a3b;
+    --cgu-border: #3d364d;
+    --cgu-border-strong: #524866;
+    --cgu-ink: #f3eee8;
+    --cgu-ink-muted: #b8aec4;
+    --cgu-primary: #c49cff;
+    --cgu-primary-hover: #d8beff;
+    --cgu-primary-soft: #34284a;
+    --cgu-primary-btn-bg: #7a3db3;
+    --cgu-primary-btn-hover: #8f52c7;
+    --cgu-accent: #f59e0b;
+    --cgu-accent-soft: #3d2c12;
+    --cgu-accent-border: #785216;
+    --cgu-accent-ink: #fde68a;
+    --cgu-success: #5cd685;
+    --cgu-danger: #f87171;
+  }
 }
 
 * {
@@ -75,8 +103,8 @@ body {
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--cgu-accent-soft);
-  border: 1px solid #f0c988;
-  color: #7a4400;
+  border: 1px solid var(--cgu-accent-border);
+  color: var(--cgu-accent-ink);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
@@ -196,14 +224,14 @@ button {
 }
 
 .btn-primary {
-  border: 1px solid var(--cgu-primary);
-  background: var(--cgu-primary);
+  border: 1px solid var(--cgu-primary-btn-bg);
+  background: var(--cgu-primary-btn-bg);
   color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--cgu-primary-hover);
-  border-color: var(--cgu-primary-hover);
+  background: var(--cgu-primary-btn-hover);
+  border-color: var(--cgu-primary-btn-hover);
 }
 
 .btn-secondary {
@@ -215,6 +243,18 @@ button {
 .btn-secondary:hover:not(:disabled) {
   background: var(--cgu-surface-soft);
   color: var(--cgu-ink);
+}
+
+.btn-full {
+  width: 100%;
+  flex: none;
+  color: var(--cgu-primary);
+}
+
+.btn-full:hover:not(:disabled) {
+  background: var(--cgu-primary-soft);
+  border-color: var(--cgu-primary);
+  color: var(--cgu-primary);
 }
 
 button:disabled {

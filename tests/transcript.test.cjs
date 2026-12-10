@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { readPage, enrichProviders } = require("../lib/transcript.js");
+const { readPage, fromApi, enrichProviders } = require("../lib/transcript.js");
 
 const table = (headers, rows) => ({
   tHead: { rows: [{ cells: headers.map((textContent) => ({ textContent })) }] },
@@ -73,4 +73,26 @@ test("uses only a unique historical provider matching term, code, title and cred
   assert.equal(enriched.rows[0].departmentName, "通識中心");
   assert.equal(record.rows[0].departmentName, undefined);
   assert.deepEqual([...seen[1].searchParams], [["termid", "69"], ["call_id", "GE001"]]);
+});
+
+test("parses GetStudentGrade and GetStudentUnderStudies API payloads", () => {
+  const result = fromApi(
+    [
+      { ACADMICYEAR: "112", ACADMICTERM: "1", CALL_ID: "IT1001", CCOURSENAME: "計算機概論", SCORE: "90", PASS: "1", CREDIT: "3" },
+      { ACADMICYEAR: "112", ACADMICTERM: "1", CALL_ID: "IT1002", CCOURSENAME: "微積分", SCORE: "52", PASS: "0", CREDIT: "--", COURSECREDITS: "3" },
+      { ACADMICYEAR: "112", ACADMICTERM: "1", CALL_ID: "PE1001", CCOURSENAME: "體育大一(1)", SCORE: "P", PASS: "1", CREDIT: "0" },
+    ],
+    [
+      { ACADMICYEAR: "112", ACADMICTERM: "1", CALL_ID: "GE1001", CCOURSENAME: "基礎英文", APPROVED: "2" },
+      { ACADMICYEAR: "112", ACADMICTERM: "1", CALL_ID: "GE1002", CCOURSENAME: "未核准課程", APPROVED: "0" },
+    ],
+  );
+  assert.equal(result.complete, true);
+  assert.equal(result.reportedCredits, 3);
+  assert.equal(result.rows.length, 4);
+  assert.deepEqual(result.rows[0], { code: "IT1001", name: "計算機概論", term: "112-1", credits: 3, passed: true });
+  assert.deepEqual(result.rows[1], { code: "IT1002", name: "微積分", term: "112-1", credits: 0, passed: false });
+  assert.deepEqual(result.rows[2], { code: "PE1001", name: "體育大一(1)", term: "112-1", credits: 0, passed: true });
+  assert.equal(result.rows[3].kind, "transfer");
+  assert.equal(result.rows[3].credits, 2);
 });
