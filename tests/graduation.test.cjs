@@ -570,7 +570,7 @@ test('approved AI waivers satisfy GE while leaving the same earned credit in the
   assert.equal(result.completed.required, 2);
   assert.equal(result.completed.general, 1);
   assert.equal(result.completed.total, 2);
-  assert.equal(result.completed.multi_computing, 0);
+  assert.equal(result.completed.multi_computing, 1);
   const progress = evaluate(data, { ...profile, completed: result.completed, completedCourses: result.completedCourses }, [], '115-1');
   assert.equal(progress.manual.find((item) => item.key === 'computing_required_ai').status, 'met');
 });
@@ -591,4 +591,60 @@ test('honors English can be repeated across terms and honors substitution does n
   const progress = evaluate(data, { ...profile, completed: result.completed }, [], '115-1');
   assert.equal(progress.numeric.find((item) => item.key === 'multi').earned, 2);
   assert.equal(progress.numeric.find((item) => item.key === 'multi_minimum').earned, 0);
+});
+
+test('GI1001 counts toward multi_computing domain and credits, own-dept honors shared elective counts as department_elective, and inProgress + PE are preserved', () => {
+  const aiIntro = { name: '人工智慧概論', code: 'GI1001', credits: 1, term: '112-1', category: 'multi_computing', providerType: 'general_center', providerName: '通識教育中心' };
+  const ownElective = { name: '人工智慧', credits: 3, category: '專業選修', requirement: 'elective', providerType: 'department', departmentId: 1, programName: '大學部', entryYear: 115, providerName: '資工系' };
+  const honorsAdv = { name: '人工智慧', credits: 3, category: 'college_advanced', providerType: 'honors', providerName: '榮譽學程' };
+  const data = {
+    ...transcriptRules,
+    departments: [{ id: 1, name: '資訊工程學系' }],
+    programs: [{
+      ...transcriptRules.programs[0],
+      rules: [
+        ...transcriptRules.programs[0].rules,
+        { key: 'physical_education', credits: 0, label: '體育必修', description: '大一、大二須完成體育必修' },
+      ],
+    }],
+    courses: [...transcriptRules.courses, aiIntro, ownElective, honorsAdv],
+    honors: [{ entryYear: 115, programName: '榮譽學程', courses: [honorsAdv] }],
+  };
+  const result = analyzeTranscript(data, { ...profile, honors: true }, { complete: true, rows: [
+    { term: '112-1', code: 'GI1001', name: '人工智慧概論', credits: 1, departmentName: '通識教育中心', passed: true },
+    { term: '114-2', code: 'IT3036', name: '人工智慧', credits: 3, departmentName: '資工系', passed: true },
+    { term: '115-1', code: 'IT4099', name: '新開專題選修', credits: 3, departmentName: '資工系', passed: true, inProgress: true },
+    { term: '112-1', code: 'SP1001', name: '體育大一(1)', credits: 0, departmentName: '體育室', passed: true },
+    { term: '112-2', code: 'SP1002', name: '體育大一(2)', credits: 0, departmentName: '體育室', passed: true },
+    { term: '113-1', code: 'SP2003', name: '體育大二(1)', credits: 0, departmentName: '體育室', passed: true },
+    { term: '113-2', code: 'SP2004', name: '體育大二(2)', credits: 0, departmentName: '體育室', passed: true },
+  ] });
+  assert.equal(result.unresolved.length, 0);
+  assert.equal(result.completed.multi_computing, 1);
+  assert.equal(result.completed.department_elective, 6);
+  assert.equal(result.completed.elective, 6);
+  assert.equal(result.completed.honors_advanced, 3);
+  const inProgEntry = result.contributions.find((c) => c.course.code === 'IT4099');
+  assert.equal(inProgEntry.course.inProgress, true);
+  const progress = evaluate(data, { ...profile, honors: true, completed: result.completed, completedCourses: result.completedCourses, analysis: result }, [], '115-1');
+  assert.equal(progress.manual.find((m) => m.key === 'physical_education').status, 'met');
+});
+
+test('code-prefix provider inference and graduate institute alias resolve ambiguous current courses cleanly', () => {
+  const ownDL = { name: '深度學習', credits: 3, category: '計算機網路技術', requirement: 'elective', providerType: 'department', departmentId: 1, programName: '大學部', entryYear: 115, providerName: '資訊工程學系' };
+  const otherDL = { name: '深度學習', credits: 3, category: '必修', requirement: 'required', providerType: 'department', departmentId: 7, programName: '大學部', entryYear: 115, providerName: '人工智慧學系' };
+  const ownCV = { name: '電腦視覺', credits: 3, category: '計算機網路技術', requirement: 'elective', providerType: 'department', departmentId: 1, programName: '大學部', entryYear: 115, providerName: '資訊工程學系' };
+  const otherCV = { name: '電腦視覺', credits: 3, category: '必修', requirement: 'required', providerType: 'department', departmentId: 7, programName: '大學部', entryYear: 115, providerName: '人工智慧學系' };
+  const data = {
+    ...transcriptRules,
+    departments: [{ id: 1, name: '資訊工程學系' }, { id: 7, name: '人工智慧學系' }],
+    courses: [...transcriptRules.courses, ownDL, otherDL, ownCV, otherCV],
+  };
+  const result = analyzeTranscript(data, profile, { complete: true, rows: [
+    { term: '115-1', code: 'IT3042', name: '深度學習', credits: 3, departmentName: '', passed: true, inProgress: true },
+    { term: '115-1', code: 'ITM152', name: '電腦視覺', credits: 3, departmentName: '資工所', passed: true, inProgress: true },
+  ] });
+  assert.equal(result.unresolved.length, 0);
+  assert.equal(result.completed.elective, 6);
+  assert.equal(result.completed.department_elective, 6);
 });
