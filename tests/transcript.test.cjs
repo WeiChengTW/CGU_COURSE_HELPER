@@ -28,7 +28,7 @@ test("imports school earned credits and preserves distinct transfer records for 
   assert.deepEqual(record.rows[0], { code: "CS101", name: "程式設計", term: "114-1", credits: 3, passed: true });
   assert.equal(record.rows[1].passed, false);
   assert.equal(record.rows[2].passed, true);
-  assert.equal(record.rows[3].passed, undefined);
+  assert.equal(record.rows[3].passed, true);
   assert.equal(record.rows[4].passed, undefined);
   assert.equal(record.rows[5].recognized, true);
   assert.equal(record.rows[6].status, "unconfirmed");
@@ -95,4 +95,21 @@ test("parses GetStudentGrade and GetStudentUnderStudies API payloads", () => {
   assert.deepEqual(result.rows[2], { code: "PE1001", name: "體育大一(1)", term: "112-1", credits: 0, passed: true });
   assert.equal(result.rows[3].kind, "transfer");
   assert.equal(result.rows[3].credits, 2);
+});
+
+test("treats 0-credit courses with numeric passing grade >= 60 as passed", () => {
+  const doc = {
+    querySelector: (sel) => sel.includes("#tab0") ? table(
+      ["學年", "學期", "科目代號", "課程名稱", "成績", "實得學分"],
+      [
+        ["112", "1", "SP1001", "體育大一(1)", "85", "0"],
+        ["114", "1", "IT3026", "軟硬體專題(1)", "92", "0"],
+        ["112", "2", "SP1002", "體育大一(2)", "50", "0"],
+      ],
+    ) : null,
+  };
+  const result = readPage(doc);
+  assert.equal(result.rows[0].passed, true);
+  assert.equal(result.rows[1].passed, true);
+  assert.equal(result.rows[2].passed, false);
 });

@@ -6,19 +6,20 @@
   "use strict";
 
   const REPOSITORY = "WeiChengTW/CodexCGU";
-  const DATABASE_BRANCH = "main";
+  const DATABASE_BRANCH = "William";
   const DATABASE_PATH = "cgu_courses.db";
   const SQLITE_URL = `https://raw.githubusercontent.com/${REPOSITORY}/${DATABASE_BRANCH}/${DATABASE_PATH}`;
-  const CACHE_NAME = "cgu-course-helper-db-v1";
+  const CACHE_NAME = "cgu-course-helper-db-v2";
   const RULES_CACHE_KEY = "https://cgu-course-helper.local/cache/rules-v1.json";
   const META_CACHE_KEY = "https://cgu-course-helper.local/cache/meta-v1.json";
   const DEFAULT_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-  const FETCH_TIMEOUT_MS = 60000;
+  const FETCH_TIMEOUT_MS = 180000;
 
   function createDbCache(options = {}) {
     const fetchFn = options.fetchFn || globalThis.fetch.bind(globalThis);
     const cachesApi = options.cachesApi !== undefined ? options.cachesApi : globalThis.caches;
     const openRules = options.openRules;
+    const loadBundledRules = typeof options.loadBundledRules === "function" ? options.loadBundledRules : null;
     const url = options.url || SQLITE_URL;
     const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
@@ -178,9 +179,39 @@
         };
       }
 
+      // Instant boot from bundled snapshot when not forcing remote refresh
+      if (!cached && !forceRefresh && loadBundledRules) {
+        try {
+          const bundled = await loadBundledRules();
+          if (bundled?.version === 1 && Array.isArray(bundled.departments)) {
+            const timestamp = now();
+            const meta = {
+              url,
+              branch: DATABASE_BRANCH,
+              path: DATABASE_PATH,
+              etag: null,
+              cachedAt: timestamp,
+              checkedAt: timestamp,
+              bundled: true,
+            };
+            memoryEntry = { rules: bundled, meta };
+            return {
+              rules: bundled,
+              meta,
+              fromCache: true,
+              bundled: true,
+              stale: false,
+              revalidated: false,
+            };
+          }
+        } catch (_) {
+          // Fall through to remote fetch.
+        }
+      }
+
       if (!inFlight) {
         inFlight = fetchAndUpdate(cached)
-          .catch((error) => {
+          .catch(async (error) => {
             if (cached) {
               return {
                 rules: cached.rules,
@@ -190,6 +221,20 @@
                 revalidated: false,
                 error: error.message || String(error),
               };
+            }
+            if (loadBundledRules) {
+              const bundled = await loadBundledRules().catch(() => null);
+              if (bundled?.version === 1 && Array.isArray(bundled.departments)) {
+                return {
+                  rules: bundled,
+                  meta: { url, branch: DATABASE_BRANCH, path: DATABASE_PATH, bundled: true, cachedAt: now() },
+                  fromCache: true,
+                  bundled: true,
+                  stale: true,
+                  revalidated: false,
+                  error: error.message || String(error),
+                };
+              }
             }
             throw error;
           })

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CGU 選課輔助",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "在長庚大學課程預選與課程查詢頁顯示志願課表、衝堂檢查與畢業進度試算",
   "permissions": [
     "storage"
@@ -45,6 +45,17 @@
       ],
       "run_at": "document_idle",
       "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "data/rules.json"
+      ],
+      "matches": [
+        "https://catalog.cgu.edu.tw/*",
+        "https://i.cgu.edu.tw/*"
+      ]
     }
   ]
 }

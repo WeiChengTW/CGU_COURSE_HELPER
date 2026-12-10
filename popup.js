@@ -10,6 +10,22 @@ const clearBtn = document.getElementById("clear-btn");
 const showPanelBtn = document.getElementById("show-panel-btn");
 const STORAGE_KEY = "cgu-course-overlay-v1";
 
+function applyPopupTheme(theme) {
+  const mode = theme === "light" || theme === "dark" ? theme : "system";
+  if (mode === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = mode;
+}
+
+chrome.storage?.local?.get(STORAGE_KEY).then((stored) => {
+  applyPopupTheme(stored?.[STORAGE_KEY]?.theme);
+}).catch(() => {});
+
+chrome.storage?.onChanged?.addListener((changes, areaName) => {
+  if (areaName === "local" && changes[STORAGE_KEY]) {
+    applyPopupTheme(changes[STORAGE_KEY].newValue?.theme);
+  }
+});
+
 if (versionBadge && chrome?.runtime?.getManifest) {
   const version = chrome.runtime.getManifest()?.version;
   if (version) versionBadge.textContent = `v${version}`;

@@ -53,7 +53,7 @@
 
 ## 規則資料庫快取機制（方案 A）
 
-- 首次載入時，背景 Service Worker 會從 `https://raw.githubusercontent.com/WeiChengTW/CodexCGU/main/cgu_courses.db` 下載 SQLite 資料庫，並以本機打包的 `vendor/sql-asm.js` 唯讀解析成畢業規則 JSON，連同 `ETag` 與時間戳記存入 Extension 的 **Cache API**（預設 TTL 為 **12 小時**）。
+- 首次載入時，背景 Service Worker 會從 `https://raw.githubusercontent.com/WeiChengTW/CodexCGU/William/cgu_courses.db` 下載 SQLite 資料庫，並以本機打包的 `vendor/sql-asm.js` 唯讀解析成畢業規則 JSON，連同 `ETag` 與時間戳記存入 Extension 的 **Cache API**（預設 TTL 為 **12 小時**）。
 - 12 小時內再次開啟頁面直接由快取秒開，不重複下載 35.8 MB 資料庫。
 - 超過 12 小時或手動點擊 **「更新資料庫」** 時，會帶 `If-None-Match` 檢查遠端是否更新；若回傳 `HTTP 304` 則零流量續用快取。
 - 若離線或 GitHub 連線失敗但本機已有舊快取，會自動降級使用離線快取；亦可在面板使用 **「匯入本機 SQLite」** 手動載入 `.db` 檔。
