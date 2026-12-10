@@ -6,28 +6,49 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <div class="accent-bar" aria-hidden="true"></div>
   <main class="card">
     <header class="head">
-      <h1>CGU 選課輔助</h1>
-      <span class="badge">MV3</span>
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon48.png" alt="">
+        <div>
+          <h1>CGU 選課輔助</h1>
+          <p class="subtitle">長庚大學選課與畢業進度面板</p>
+        </div>
+      </div>
+      <span id="version-badge" class="badge">v0.5.1</span>
     </header>
 
     <section class="section">
-      <h2>快速開啟</h2>
-      <div class="links">
-        <a href="https://catalog.cgu.edu.tw/booking" target="_blank" rel="noopener noreferrer">課程預選 ↗</a>
-        <a href="https://catalog.cgu.edu.tw/course" target="_blank" rel="noopener noreferrer">課程查詢 ↗</a>
-        <a href="https://catalog.cgu.edu.tw/stugrade" target="_blank" rel="noopener noreferrer">成績查詢 ↗</a>
-      </div>
+      <h2>快速前往</h2>
+      <nav class="links" aria-label="長庚選課常用頁面">
+        <a class="nav-tile" href="https://catalog.cgu.edu.tw/booking" target="_blank" rel="noopener noreferrer">
+          <span class="nav-title">課程預選</span>
+          <span class="nav-arrow">↗</span>
+        </a>
+        <a class="nav-tile" href="https://catalog.cgu.edu.tw/course" target="_blank" rel="noopener noreferrer">
+          <span class="nav-title">課程查詢</span>
+          <span class="nav-arrow">↗</span>
+        </a>
+        <a class="nav-tile" href="https://catalog.cgu.edu.tw/stugrade" target="_blank" rel="noopener noreferrer">
+          <span class="nav-title">成績查詢</span>
+          <span class="nav-arrow">↗</span>
+        </a>
+      </nav>
     </section>
 
     <section class="section">
       <h2>規則資料庫快取</h2>
-      <p id="cache-status" class="status">正在讀取快取狀態…</p>
-      <p id="cache-detail" class="muted"></p>
+      <div class="status-card">
+        <div class="status-row">
+          <span id="status-dot" class="dot" aria-hidden="true"></span>
+          <p id="cache-status" class="status">正在讀取快取狀態…</p>
+        </div>
+        <p id="cache-detail" class="muted"></p>
+      </div>
       <div class="actions">
-        <button id="refresh-btn" type="button">立即更新資料庫</button>
-        <button id="clear-btn" type="button" class="secondary">清除快取</button>
+        <button id="refresh-btn" type="button" class="btn-primary">立即更新資料庫</button>
+        <button id="clear-btn" type="button" class="btn-secondary">清除快取</button>
       </div>
     </section>
   </main>

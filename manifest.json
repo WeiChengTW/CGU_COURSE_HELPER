@@ -42,7 +42,7 @@
         "lib/sqlite_rules.js",
         "content/overlay.js"
       ],
-      "run_at": "document-idle",
+      "run_at": "document_idle",
       "all_frames": false
     }
   ]
