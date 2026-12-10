@@ -1116,11 +1116,13 @@
       setSelect(etimeEl, "");
       return true;
     }
-    const [day, period] = slotKey.split("-").map(Number);
+    const [day] = slotKey.split("-").map(Number);
     const weekVal = day === 7 ? "1" : String(day + 1);
+    // Query the full day (periods 1-13) on CGU so multi-period courses containing this slot
+    // (e.g. periods 2-4 when clicking period 3) are returned, then client-side filter keeps all courses covering this slot.
     setSelect(weekEl, weekVal);
-    setSelect(stimeEl, String(period));
-    setSelect(etimeEl, String(period));
+    setSelect(stimeEl, "1");
+    setSelect(etimeEl, "13");
     const form = weekEl.form || weekEl.closest("form");
     const submitBtn = form?.querySelector('button[type="submit"], button.btn-warning, button.btn-primary');
     if (submitBtn && !submitBtn.disabled) {
