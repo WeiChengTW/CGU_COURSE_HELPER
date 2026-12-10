@@ -67,6 +67,18 @@
     activeTab: "timetable",
     setupDone: false,
     onboardStep: 1,
+    exportOpen: false,
+    exportName: "",
+    exportOpts: {
+      showName: true,
+      showDept: true,
+      showCode: true,
+      showTeacher: true,
+      showTime: true,
+      showStats: true,
+      showNoon: true,
+      showWatermark: true,
+    },
     theme: "system",
     includeCurrent: false,
   };
@@ -192,6 +204,7 @@
       theme: state.theme,
       includeCurrent: state.includeCurrent,
       setupDone: state.setupDone,
+      exportOpts: state.exportOpts,
     };
     if (hasChromeStorage()) {
       try {
@@ -233,6 +246,9 @@
       state.open = saved.open !== false;
       state.theme = saved.theme === "light" || saved.theme === "dark" ? saved.theme : "system";
       state.includeCurrent = saved.includeCurrent === true;
+      if (saved.exportOpts && typeof saved.exportOpts === "object") {
+        state.exportOpts = { ...state.exportOpts, ...saved.exportOpts };
+      }
       if (typeof saved.setupDone === "boolean") state.setupDone = saved.setupDone;
       else if (profileData.departmentId && profileData.entryYear) state.setupDone = true;
       if (!state.setupDone) state.activeTab = "settings";
@@ -592,6 +608,12 @@
         width: 100%; padding-top: 6px; border-top: 1px dashed var(--cgu-border); font-size: 12px;
       }
       #cgu-overlay-panel .cgu-slot-chip { color: var(--cgu-primary); font-weight: 700; }
+      #cgu-overlay-panel .cgu-export-card { margin: 8px 0 12px; padding: 14px; border-radius: 12px; background: var(--cgu-surface); border: 1px solid var(--cgu-primary); box-shadow: 0 4px 16px rgba(91, 43, 134, 0.12); }
+      #cgu-overlay-panel .cgu-export-card h4 { font-size: 13.5px; font-weight: 800; color: var(--cgu-ink); margin-bottom: 8px; }
+      #cgu-overlay-panel .cgu-export-name { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--cgu-border-strong); background: var(--cgu-surface-soft); color: var(--cgu-ink); font: inherit; font-size: 13px; margin-bottom: 10px; }
+      #cgu-overlay-panel .cgu-export-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-bottom: 12px; font-size: 12.5px; }
+      #cgu-overlay-panel .cgu-export-grid label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-export-grid input { accent-color: var(--cgu-primary-btn-bg); }
       #cgu-overlay-panel .cgu-noon {
         display: flex; align-items: center; justify-content: center; min-height: 24px; height: 100%;
         border-bottom: 1px solid var(--cgu-border); background: var(--cgu-noon-stripe);
@@ -1165,6 +1187,372 @@
     return true;
   }
 
+  function detectTransientUserName() {
+    try {
+      const fromStorage = text(localStorage.getItem("userName"));
+      if (fromStorage) return fromStorage;
+    } catch (_) { /* ignore */ }
+    return "";
+  }
+
+  function exportTimetableImage(candidates, meetings, days, periods) {
+    const opts = state.exportOpts || {};
+    const ownerName = text(state.exportName);
+    const isDark = state.theme === "dark" ||
+      (state.theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+    const palette = isDark
+      ? {
+          bg: "#161220", card: "#201a2d", cardSoft: "#282138", border: "#352d47", gridLine: "#2d2540",
+          ink: "#f5effa", muted: "#b4a9c4", primary: "#c99cf2", accent: "#f2b857",
+          noonBg: "#1d1729", noonStripe: "rgba(255,255,255,0.045)",
+          conflict: { bg: "#4a1d24", border: "#e05a67", bar: "#ef6c78", ink: "#ffe1e4", sub: "#f5b8bf" },
+          required: { bg: "#2e2047", border: "#6b4ca3", bar: "#b784f5", ink: "#ede0ff", sub: "#c8b3e6" },
+          elective: { bg: "#372814", border: "#7d5b27", bar: "#f2b857", ink: "#fce8c2", sub: "#d9be8d" },
+          general: { bg: "#173329", border: "#35785d", bar: "#5cd685", ink: "#d8f7e4", sub: "#a3d6b7" },
+        }
+      : {
+          bg: "#f7f2e7", card: "#ffffff", cardSoft: "#f6f0e4", border: "#e2d6c2", gridLine: "#ede5d6",
+          ink: "#221834", muted: "#6c5f7b", primary: "#5b2b86", accent: "#d98a16",
+          noonBg: "#faf6ee", noonStripe: "rgba(118,104,90,0.085)",
+          conflict: { bg: "#fdf0f1", border: "#df8890", bar: "#c53030", ink: "#7f1d24", sub: "#a33c44" },
+          required: { bg: "#f3ecfb", border: "#d4c0ed", bar: "#6b38a1", ink: "#341854", sub: "#674b87" },
+          elective: { bg: "#fef5df", border: "#ebd091", bar: "#d98a16", ink: "#4d2f00", sub: "#7d5a24" },
+          general: { bg: "#eaf7ef", border: "#b5dfc4", bar: "#2b8a51", ink: "#144729", sub: "#427356" },
+        };
+
+    const hasNoon = opts.showNoon !== false && periods >= 5;
+    const padX = 36;
+    const padTop = 34;
+    const headerH = 84;
+    const colHeadH = 42;
+    const rowH = 68;
+    const noonH = 30;
+    const timeColW = opts.showTime !== false ? 92 : 56;
+    const footerH = opts.showWatermark !== false ? 44 : 20;
+    const W = days > 5 ? 1080 : 940;
+    const gridW = W - padX * 2;
+    const dayColW = (gridW - timeColW) / days;
+    const gridH = colHeadH + periods * rowH + (hasNoon ? noonH : 0);
+    const H = padTop + headerH + gridH + footerH + 16;
+    const dpr = 2;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+
+    const fontSans = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+    const roundRect = (x, y, w, h, r) => {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    };
+    const wrapLines = (str, maxW, maxLines) => {
+      const chars = [...String(str || "")];
+      const lines = [];
+      let cur = "";
+      for (const ch of chars) {
+        if (ctx.measureText(cur + ch).width > maxW && cur) {
+          lines.push(cur);
+          cur = ch;
+          if (lines.length >= maxLines) break;
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur && lines.length < maxLines) lines.push(cur);
+      if (lines.length === maxLines && chars.length > lines.join("").length) {
+        let last = lines[maxLines - 1];
+        while (last.length > 1 && ctx.measureText(`${last}…`).width > maxW) last = last.slice(0, -1);
+        lines[maxLines - 1] = `${last}…`;
+      }
+      return lines;
+    };
+
+    // Background & top accent bar
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, palette.primary);
+    grad.addColorStop(1, palette.accent);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, 6);
+
+    // Header
+    const deptObj = state.rules?.departments?.find(({ id }) => String(id) === profileData.departmentId);
+    const termLabel = state.term ? `${state.term.replace("-", " 學年度第 ")} 學期` : "個人週課表";
+    const subParts = [termLabel];
+    if (opts.showDept !== false) {
+      if (deptObj) subParts.push(deptObj.name);
+      if (profileData.entryYear) subParts.push(`${profileData.entryYear} 入學`);
+    }
+    const mainTitle = opts.showName !== false && ownerName ? `${ownerName} 的課表` : "長庚大學 週課表";
+
+    ctx.fillStyle = palette.ink;
+    ctx.font = `800 24px ${fontSans}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(mainTitle, padX, padTop);
+    ctx.fillStyle = palette.muted;
+    ctx.font = `500 13.5px ${fontSans}`;
+    ctx.fillText(subParts.join(" ・ "), padX, padTop + 34);
+
+    // Right summary pills
+    if (opts.showStats !== false) {
+      const totalCredits = Number(candidates.reduce((sum, c) => sum + (Number(c.credits) || 0), 0).toFixed(1));
+      const pills = [
+        { label: "學分", value: String(totalCredits) },
+        { label: "課程", value: `${candidates.length} 門` },
+      ];
+      let pillRight = W - padX;
+      for (const p of pills) {
+        ctx.font = `800 16px ${fontSans}`;
+        const valW = ctx.measureText(p.value).width;
+        ctx.font = `600 11.5px ${fontSans}`;
+        const lblW = ctx.measureText(p.label).width;
+        const pw = Math.max(82, Math.max(valW, lblW) + 28);
+        const px = pillRight - pw;
+        const py = padTop + 2;
+        roundRect(px, py, pw, 50, 12);
+        ctx.fillStyle = palette.card;
+        ctx.fill();
+        ctx.strokeStyle = palette.border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = palette.primary;
+        ctx.font = `800 16px ${fontSans}`;
+        ctx.textAlign = "center";
+        ctx.fillText(p.value, px + pw / 2, py + 9);
+        ctx.fillStyle = palette.muted;
+        ctx.font = `600 11px ${fontSans}`;
+        ctx.fillText(p.label, px + pw / 2, py + 31);
+        ctx.textAlign = "left";
+        pillRight = px - 10;
+      }
+    }
+
+    // Grid outer card with soft shadow
+    const gridX = padX;
+    const gridY = padTop + headerH;
+    ctx.save();
+    ctx.shadowColor = isDark ? "rgba(0,0,0,0.45)" : "rgba(44,35,28,0.09)";
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 6;
+    roundRect(gridX, gridY, gridW, gridH, 14);
+    ctx.fillStyle = palette.card;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    roundRect(gridX, gridY, gridW, gridH, 14);
+    ctx.clip();
+
+    // Header row background
+    ctx.fillStyle = palette.cardSoft;
+    ctx.fillRect(gridX, gridY, gridW, colHeadH);
+
+    const periodTopY = (p) => gridY + colHeadH + (p - 1) * rowH + (hasNoon && p >= 5 ? noonH : 0);
+
+    // Day column headers & vertical grid lines
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = palette.muted;
+    ctx.font = `700 13px ${fontSans}`;
+    ctx.fillText("節次", gridX + timeColW / 2, gridY + colHeadH / 2);
+    for (let d = 1; d <= days; d += 1) {
+      const cx = gridX + timeColW + (d - 1) * dayColW;
+      ctx.fillStyle = palette.ink;
+      ctx.font = `700 13.5px ${fontSans}`;
+      ctx.fillText(`週${DAYS[d - 1]}`, cx + dayColW / 2, gridY + colHeadH / 2);
+      ctx.strokeStyle = palette.gridLine;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, gridY);
+      ctx.lineTo(cx, gridY + gridH);
+      ctx.stroke();
+    }
+
+    // Horizontal lines & period labels
+    ctx.strokeStyle = palette.border;
+    ctx.beginPath();
+    ctx.moveTo(gridX, gridY + colHeadH);
+    ctx.lineTo(gridX + gridW, gridY + colHeadH);
+    ctx.stroke();
+
+    for (let p = 1; p <= periods; p += 1) {
+      const y = periodTopY(p);
+      ctx.fillStyle = palette.ink;
+      ctx.font = `700 14px ${fontSans}`;
+      const showTime = opts.showTime !== false && PERIOD_START[p] && PERIOD_END[p];
+      ctx.fillText(String(p), gridX + timeColW / 2, showTime ? y + rowH / 2 - 10 : y + rowH / 2);
+      if (showTime) {
+        ctx.fillStyle = palette.muted;
+        ctx.font = `500 10.5px ${fontSans}`;
+        ctx.fillText(`${PERIOD_START[p]}–${PERIOD_END[p]}`, gridX + timeColW / 2, y + rowH / 2 + 11);
+      }
+      ctx.strokeStyle = palette.gridLine;
+      ctx.beginPath();
+      ctx.moveTo(gridX, y + rowH);
+      ctx.lineTo(gridX + gridW, y + rowH);
+      ctx.stroke();
+    }
+
+    // Noon break band
+    if (hasNoon) {
+      const ny = gridY + colHeadH + 4 * rowH;
+      ctx.fillStyle = palette.noonBg;
+      ctx.fillRect(gridX, ny, gridW, noonH);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gridX, ny, gridW, noonH);
+      ctx.clip();
+      ctx.strokeStyle = palette.noonStripe;
+      ctx.lineWidth = 6;
+      for (let sx = gridX - noonH; sx < gridX + gridW + noonH; sx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(sx, ny + noonH);
+        ctx.lineTo(sx + noonH, ny);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = palette.muted;
+      ctx.font = `600 11.5px ${fontSans}`;
+      ctx.fillText("午休  12:00 – 13:10", gridX + timeColW + (gridW - timeColW) / 2, ny + noonH / 2);
+      ctx.fillText("午休", gridX + timeColW / 2, ny + noonH / 2);
+      ctx.strokeStyle = palette.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gridX, ny);
+      ctx.lineTo(gridX + gridW, ny);
+      ctx.moveTo(gridX, ny + noonH);
+      ctx.lineTo(gridX + gridW, ny + noonH);
+      ctx.stroke();
+    }
+
+    // Semantic course color by category: 通識 (green), 必修 (purple), 選修 (amber)
+    const courseTheme = (course) => {
+      const dept = text(course.departmentName);
+      const code = text(course.code).toUpperCase();
+      if (/通識|語文|語言|外語/.test(dept) || /^(?:GE|GI)/.test(code)) return palette.general;
+      const ctype = text(course.courseType);
+      if (ctype === "required" || /必修/.test(ctype)) return palette.required;
+      return palette.elective;
+    };
+
+    // Draw course blocks
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    for (let day = 1; day <= days; day += 1) {
+      const periodCourses = (period) => [...new Set(meetings.filter((slot) =>
+        slot.day === day && slot.start <= period && slot.end >= period).map((slot) => slot.course))];
+      for (let begin = 1; begin <= periods;) {
+        const courses = periodCourses(begin);
+        const id = courses.map(courseKey).join(",");
+        let end = begin;
+        while (end < periods && (!hasNoon || end !== 4) && periodCourses(end + 1).map(courseKey).join(",") === id) end += 1;
+        if (courses.length) {
+          const conflict = courses.length > 1;
+          const theme = conflict ? palette.conflict : courseTheme(courses[0]);
+          const bx = gridX + timeColW + (day - 1) * dayColW + 5;
+          const by = periodTopY(begin) + 4;
+          const bw = dayColW - 10;
+          const bh = (end - begin + 1) * rowH - 8;
+
+          roundRect(bx, by, bw, bh, 9);
+          ctx.fillStyle = theme.bg;
+          ctx.fill();
+          ctx.strokeStyle = theme.border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // Left accent bar
+          ctx.save();
+          roundRect(bx, by, bw, bh, 9);
+          ctx.clip();
+          ctx.fillStyle = theme.bar;
+          ctx.fillRect(bx, by, 4, bh);
+          ctx.restore();
+
+          const tx = bx + 11;
+          const maxTW = bw - 18;
+          const titleText = courses.map((c) => c.name).join(" / ");
+          ctx.fillStyle = theme.ink;
+          ctx.font = `700 13px ${fontSans}`;
+          const maxTitleLines = bh >= 110 ? 3 : 2;
+          const titleLines = wrapLines(titleText, maxTW, maxTitleLines);
+          let ty = by + 9;
+          for (const line of titleLines) {
+            ctx.fillText(line, tx, ty);
+            ty += 17;
+          }
+          const subPartsCard = [];
+          if (opts.showCode !== false && (courses[0].code || courses[0].sectionId)) subPartsCard.push(courses[0].code || courses[0].sectionId);
+          if (opts.showTeacher !== false && courses[0].teacher) subPartsCard.push(courses[0].teacher);
+          const subText = conflict ? "⚠ 衝堂時段" : subPartsCard.join("・");
+          if (subText && ty + 14 <= by + bh - 6) {
+            ctx.fillStyle = theme.sub;
+            ctx.font = `500 11px ${fontSans}`;
+            const subLines = wrapLines(subText, maxTW, 1);
+            ctx.fillText(subLines[0] || "", tx, ty + 2);
+          }
+        }
+        begin = end + 1;
+      }
+    }
+    ctx.restore();
+
+    // Outer border
+    roundRect(gridX, gridY, gridW, gridH, 14);
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Footer (color legend + optional repo credit)
+    const fy = gridY + gridH + 15;
+    ctx.textBaseline = "middle";
+    const legendItems = [
+      { label: "必修", color: palette.required.bar },
+      { label: "選修", color: palette.elective.bar },
+      { label: "通識", color: palette.general.bar },
+    ];
+    let lx = padX;
+    for (const item of legendItems) {
+      roundRect(lx, fy + 2, 10, 10, 3);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      ctx.fillStyle = palette.muted;
+      ctx.font = `600 11.5px ${fontSans}`;
+      ctx.textAlign = "left";
+      ctx.fillText(item.label, lx + 15, fy + 7);
+      lx += ctx.measureText(item.label).width + 28;
+    }
+    if (opts.showWatermark !== false) {
+      ctx.fillStyle = palette.muted;
+      ctx.font = `600 11.5px ${fontSans}`;
+      ctx.textAlign = "right";
+      ctx.fillText(`CGU 選課輔助  ·  github.com/WeiChengTW/CGU_COURSE_HELPER  ·  ${new Date().toLocaleDateString("zh-TW")}`, W - padX, fy + 7);
+    }
+
+    const filename = `CGU_課表_${(state.term || "schedule").replace(/[^0-9A-Za-z_-]/g, "_")}.png`;
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }, "image/png");
+  }
+
   function renderTimetable(candidates) {
     const section = el("section");
     const meetings = candidates.flatMap((course) => course.slots.map((slot) => ({ course, ...slot })))
@@ -1180,20 +1568,79 @@
         conflictPairs.add(pair.map((course) => `${course.name}（${course.sectionId}）`).join(" × "));
       }
     }
+    const days = Math.max(5, ...meetings.map((slot) => slot.day));
+    const periods = Math.max(8, ...meetings.map((slot) => slot.end));
     const headerRow = el("div", "cgu-title");
     const titleGroup = el("div", "cgu-head-brand");
     titleGroup.append(el("h3", "", isBooking() ? "志願課表" : "週課表"));
     if (state.term) titleGroup.append(el("small", "", state.term.replace("-", " / ")));
     headerRow.append(titleGroup);
+    const headerActions = el("div", "cgu-sync-btns");
     if (conflictPairs.size) {
-      headerRow.append(el("span", "cgu-pill-danger", `${conflictPairs.size} 個衝堂`));
+      headerActions.append(el("span", "cgu-pill-danger", `${conflictPairs.size} 個衝堂`));
     } else if (candidates.length) {
-      headerRow.append(el("span", "cgu-pill-soft", `${candidates.length} 門規劃中`));
+      headerActions.append(el("span", "cgu-pill-soft", `${candidates.length} 門`));
     }
+    const exportBtn = button(state.exportOpen ? "收合匯出" : "⬇ 匯出圖片", "", () => {
+      state.exportOpen = !state.exportOpen;
+      if (state.exportOpen && !state.exportName) state.exportName = detectTransientUserName();
+      renderPanel();
+    });
+    exportBtn.title = "自訂顯示元素並匯出高解析度 PNG 週課表";
+    headerActions.append(exportBtn);
+    headerRow.append(headerActions);
     section.append(headerRow);
 
-    const days = Math.max(5, ...meetings.map((slot) => slot.day));
-    const periods = Math.max(8, ...meetings.map((slot) => slot.end));
+    if (state.exportOpen) {
+      const box = el("div", "cgu-export-card");
+      box.append(el("h4", "", "匯出課表圖片設定"));
+      const nameInput = el("input", "cgu-export-name");
+      nameInput.type = "text";
+      nameInput.placeholder = "顯示姓名（選填，例如：洪偉城；不保存至瀏覽器）";
+      nameInput.value = state.exportName;
+      nameInput.addEventListener("input", () => {
+        state.exportName = nameInput.value;
+      });
+      box.append(nameInput);
+
+      const gridOpts = el("div", "cgu-export-grid");
+      const toggleItems = [
+        ["showName", "顯示姓名標題"],
+        ["showDept", "顯示系所與入學年"],
+        ["showStats", "顯示學分與門數"],
+        ["showTime", "顯示節次時間"],
+        ["showCode", "顯示科目代號"],
+        ["showTeacher", "顯示授課教師"],
+        ["showNoon", "顯示午休分隔帶"],
+        ["showWatermark", "顯示專案頁尾"],
+      ];
+      for (const [k, labelText] of toggleItems) {
+        const lbl = el("label");
+        const cb = el("input");
+        cb.type = "checkbox";
+        cb.checked = state.exportOpts[k] !== false;
+        cb.addEventListener("change", () => {
+          state.exportOpts = { ...state.exportOpts, [k]: cb.checked };
+          persist();
+        });
+        lbl.append(cb, document.createTextNode(labelText));
+        gridOpts.append(lbl);
+      }
+      box.append(gridOpts);
+
+      const actions = el("div", "cgu-sync-btns");
+      actions.append(
+        button("下載 PNG 圖片", "cgu-btn-primary", () => {
+          exportTimetableImage(candidates, meetings, days, periods);
+        }),
+        button("關閉", "", () => {
+          state.exportOpen = false;
+          renderPanel();
+        }),
+      );
+      box.append(actions);
+      section.append(box);
+    }
     const hasNoonBreak = periods >= 5;
     const rowFor = (period) => (hasNoonBreak && period >= 5 ? period + 2 : period + 1);
     const grid = el("div", "cgu-week");
