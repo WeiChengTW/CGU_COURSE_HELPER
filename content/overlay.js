@@ -63,7 +63,9 @@
     fromRecommendation: false,
     hideConflicts: false,
     onlyNeeded: false,
+    slotFilter: new Set(),
     activeTab: "timetable",
+    setupDone: false,
     theme: "system",
     includeCurrent: true,
   };
@@ -178,6 +180,7 @@
       open: state.open,
       theme: state.theme,
       includeCurrent: state.includeCurrent,
+      setupDone: state.setupDone,
     };
     if (hasChromeStorage()) {
       void chrome.storage.local.set({ [STORAGE_KEY]: payload }).catch(() => {});
@@ -215,6 +218,9 @@
       state.open = saved.open !== false;
       state.theme = saved.theme === "light" || saved.theme === "dark" ? saved.theme : "system";
       state.includeCurrent = saved.includeCurrent !== false;
+      if (typeof saved.setupDone === "boolean") state.setupDone = saved.setupDone;
+      else if (profileData.departmentId && profileData.entryYear) state.setupDone = true;
+      if (!state.setupDone) state.activeTab = "settings";
       for (const course of saved.selected || []) {
         if (course.sectionId && course.term) {
           course.code ??= course.callId;
@@ -539,9 +545,21 @@
       }
       #cgu-overlay-panel .cgu-period small { font-size: 9.5px; font-weight: 500; opacity: 0.85; line-height: 1.2; }
       #cgu-overlay-panel .cgu-slot {
-        border-right: 1px solid var(--cgu-border); border-bottom: 1px solid var(--cgu-border);
-        min-width: 0; background: transparent;
+        border: 0; border-right: 1px solid var(--cgu-border); border-bottom: 1px solid var(--cgu-border);
+        border-radius: 0; padding: 0; min-width: 0; width: 100%; height: 100%;
+        background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        color: var(--cgu-primary); font-size: 11px; font-weight: 800; transition: background 120ms ease;
       }
+      #cgu-overlay-panel .cgu-slot:hover { background: var(--cgu-primary-soft); }
+      #cgu-overlay-panel .cgu-slot.is-picked {
+        background: var(--cgu-primary-soft);
+        box-shadow: inset 0 0 0 1.5px var(--cgu-primary);
+      }
+      #cgu-overlay-panel .cgu-slot-chip-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        width: 100%; padding-top: 6px; border-top: 1px dashed var(--cgu-border); font-size: 12px;
+      }
+      #cgu-overlay-panel .cgu-slot-chip { color: var(--cgu-primary); font-weight: 700; }
       #cgu-overlay-panel .cgu-noon {
         display: flex; align-items: center; justify-content: center; min-height: 24px; height: 100%;
         border-bottom: 1px solid var(--cgu-border); background: var(--cgu-noon-stripe);
@@ -916,10 +934,17 @@
       markAdvice(adviceRows);
       const missingRequired = new Set((courseAdvice?.profile?.analysis?.missingRequired || []).map(normalize));
       const allRequired = new Set((courseAdvice?.result?.program?.requiredCourses || []).map((c) => normalize(c.name)));
+      const pickedSlots = [...state.slotFilter].map((k) => k.split("-").map(Number));
       for (const entry of adviceRows) {
         const { row, data, assessment, hasConflict, isPicked } = entry;
         let hide = false;
-        if (state.hideConflicts && hasConflict && !isPicked) hide = true;
+        if (pickedSlots.length) {
+          const matchesSlot = (data.slots || []).some((s) =>
+            pickedSlots.some(([d, p]) => s.day === d && s.start <= p && s.end >= p),
+          );
+          if (!matchesSlot) hide = true;
+        }
+        if (!hide && state.hideConflicts && hasConflict && !isPicked) hide = true;
         if (!hide && state.onlyNeeded && courseAdvice && !isPicked) {
           const normName = normalize(data.name);
           const neededRequired = missingRequired.size ? missingRequired.has(normName) : allRequired.has(normName);
@@ -1073,6 +1098,39 @@
     return details;
   }
 
+  function syncSlotToSearchForm(slotKey) {
+    const weekEl = document.querySelector('select[name="week"]');
+    const stimeEl = document.querySelector('select[name="stime"]');
+    const etimeEl = document.querySelector('select[name="etime"]');
+    if (!weekEl || !stimeEl || !etimeEl) return false;
+    const setSelect = (elNode, val) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+      if (setter) setter.call(elNode, val);
+      else elNode.value = val;
+      elNode.dispatchEvent(new Event("input", { bubbles: true }));
+      elNode.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (!slotKey) {
+      setSelect(weekEl, "");
+      setSelect(stimeEl, "");
+      setSelect(etimeEl, "");
+      return true;
+    }
+    const [day, period] = slotKey.split("-").map(Number);
+    const weekVal = day === 7 ? "1" : String(day + 1);
+    setSelect(weekEl, weekVal);
+    setSelect(stimeEl, String(period));
+    setSelect(etimeEl, String(period));
+    const form = weekEl.form || weekEl.closest("form");
+    const submitBtn = form?.querySelector('button[type="submit"], button.btn-warning, button.btn-primary');
+    if (submitBtn && !submitBtn.disabled) {
+      submitBtn.click();
+    } else if (form && typeof form.requestSubmit === "function") {
+      try { form.requestSubmit(); } catch (_) { /* ignore */ }
+    }
+    return true;
+  }
+
   function renderTimetable(candidates) {
     const section = el("section");
     const meetings = candidates.flatMap((course) => course.slots.map((slot) => ({ course, ...slot })))
@@ -1126,7 +1184,27 @@
       if (PERIOD_START[period] && PERIOD_END[period]) {
         pCell.append(el("small", "", PERIOD_START[period]), el("small", "", PERIOD_END[period]));
       }
-      for (let day = 1; day <= days; day += 1) place("span", "cgu-slot", "", day + 1, r);
+      for (let day = 1; day <= days; day += 1) {
+        const slotKey = `${day}-${period}`;
+        const picked = state.slotFilter.has(slotKey);
+        const slotBtn = place("button", picked ? "cgu-slot is-picked" : "cgu-slot", picked ? "✓" : "", day + 1, r);
+        slotBtn.type = "button";
+        slotBtn.setAttribute("aria-pressed", String(picked));
+        slotBtn.setAttribute("aria-label", `篩選週${DAYS[day - 1]}第 ${period} 節有開的課`);
+        slotBtn.title = picked ? `取消篩選週${DAYS[day - 1]}第 ${period} 節` : `點擊篩選週${DAYS[day - 1]}第 ${period} 節有開的課`;
+        slotBtn.addEventListener("click", () => {
+          if (state.slotFilter.has(slotKey)) {
+            state.slotFilter.clear();
+            syncSlotToSearchForm("");
+          } else {
+            state.slotFilter.clear();
+            state.slotFilter.add(slotKey);
+            syncSlotToSearchForm(slotKey);
+          }
+          renderPanel();
+          updatePage();
+        });
+      }
     }
     if (hasNoonBreak) {
       const noonLabel = place("span", "cgu-noon", "午休", 1, 6);
@@ -1182,6 +1260,33 @@
       const neededLabel = el("label");
       neededLabel.append(neededToggle, " 只顯示我需要的課");
       filterBar.append(neededLabel);
+    }
+    if (state.slotFilter.size > 0) {
+      const byDay = new Map();
+      for (const key of state.slotFilter) {
+        const [d, p] = key.split("-").map(Number);
+        if (!byDay.has(d)) byDay.set(d, []);
+        byDay.get(d).push(p);
+      }
+      const summaryText = [...byDay.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([d, ps]) => `週${DAYS[d - 1]} 第 ${ps.sort((a, b) => a - b).join("、")} 節`)
+        .join(" / ");
+      const chipBar = el("div", "cgu-slot-chip-bar");
+      chipBar.append(
+        el("span", "cgu-slot-chip", `時段篩選：${summaryText}`),
+        button("清除時段", "", () => {
+          state.slotFilter.clear();
+          syncSlotToSearchForm("");
+          renderPanel();
+          updatePage();
+        }),
+      );
+      filterBar.append(chipBar);
+    } else {
+      const tip = el("small", "cgu-muted", "提示：點擊課表空白格，會自動帶入左側星期／節次條件並搜尋該節有開的課。");
+      tip.style.width = "100%";
+      filterBar.append(tip);
     }
     section.append(filterBar);
 
@@ -1293,7 +1398,7 @@
   }
 
   function renderProfile(profile) {
-    const details = rememberDetails("profile", "設定系所、入學年與已修學分");
+    const details = rememberDetails("profile", "手動設定系所、入學年與已修學分");
     details.open = details.open || !profile.departmentId || !profile.entryYear;
     const fields = el("div", "cgu-fields");
     const options = state.rules.departments.map(({ id, name }) => [String(id), name]);
@@ -2097,23 +2202,17 @@
     const section = el("section");
     const profile = currentProfile();
 
-    // 1. Theme card
-    const themeCard = el("div", "cgu-card");
-    themeCard.append(el("h3", "", "外觀主題"), el("p", "cgu-muted", "可跟隨作業系統自動切換，或手動指定淺色／深色。"));
-    const seg = el("div", "cgu-segmented");
-    for (const [mode, label] of [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]]) {
-      const btn = button(label, "", () => {
-        state.theme = mode;
-        applyTheme();
-        refresh();
-      });
-      btn.setAttribute("aria-pressed", String(state.theme === mode));
-      seg.append(btn);
+    if (!state.setupDone) {
+      const welcome = el("div", "cgu-card");
+      welcome.style.borderColor = "var(--cgu-primary)";
+      welcome.append(
+        el("h3", "", "👋 歡迎使用 CGU 選課輔助"),
+        el("p", "cgu-muted", "首次使用請先確認下方的系所、入學年度、榮譽學程與修課中計算設定，完成後即可開始排課與檢視畢業進度。"),
+      );
+      section.append(welcome);
     }
-    themeCard.append(seg);
-    section.append(themeCard);
 
-    // 2. Cohort + Honors + IncludeCurrent card
+    // 1. Cohort + Honors + IncludeCurrent card (primary onboarding settings)
     const ruleCard = el("div", "cgu-card");
     ruleCard.append(el("h3", "", "系級與計算規則"));
     if (state.rules) {
@@ -2179,7 +2278,34 @@
     }
 
     ruleCard.append(renderIncludeCurrentToggle());
+    if (!state.setupDone) {
+      const doneRow = el("div", "cgu-transcript-actions");
+      doneRow.style.marginTop = "12px";
+      const doneBtn = button("完成設定，開始使用 →", "cgu-btn-primary", () => {
+        state.setupDone = true;
+        state.activeTab = isGrade() ? "graduation" : "timetable";
+        refresh();
+      });
+      doneRow.append(doneBtn);
+      ruleCard.append(doneRow);
+    }
     section.append(ruleCard);
+
+    // 2. Theme card
+    const themeCard = el("div", "cgu-card");
+    themeCard.append(el("h3", "", "外觀主題"), el("p", "cgu-muted", "可跟隨作業系統自動切換，或手動指定淺色／深色。"));
+    const seg = el("div", "cgu-segmented");
+    for (const [mode, label] of [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]]) {
+      const btn = button(label, "", () => {
+        state.theme = mode;
+        applyTheme();
+        refresh();
+      });
+      btn.setAttribute("aria-pressed", String(state.theme === mode));
+      seg.append(btn);
+    }
+    themeCard.append(seg);
+    section.append(themeCard);
 
     // 3. Manual credit overrides (collapsible card)
     if (state.rules && profile.departmentId && profile.entryYear) {
@@ -2240,10 +2366,7 @@
     if (heroBarRow) heroWrap.append(heroBarRow);
     section.append(heroWrap);
 
-    // Quick toggle matching William branch
-    section.append(renderIncludeCurrentToggle());
-
-    // Compact 1-line Sync Strip (replaces bulky sync card)
+    // Compact 1-line Sync Strip (includeCurrent toggle lives in Settings tab)
     const syncStrip = el("div", "cgu-sync-strip");
     const syncInfo = el("div", "cgu-sync-info");
     if (transcript) {
