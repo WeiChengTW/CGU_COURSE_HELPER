@@ -1,6 +1,6 @@
 # CGU 選課輔助（CGU_COURSE_HELPER）
 
-一款專為長庚大學學生打造的 Chrome / Edge 擴充功能（Manifest V3），整合自 [WeiChengTW/CodexCGU](https://github.com/WeiChengTW/CodexCGU)（`William` 分支畢業規則與 UI 設計）。在長庚大學的課程預選、課程查詢與成績查詢頁面右側顯示選課輔助面板，提供即時週課表、點擊空堂篩選課程、衝堂標示、自動成績同步與完整的畢業學分試算。
+一款專為長庚大學學生打造的 Chrome / Edge 擴充功能（Manifest V3），整合自榮獲 [佳作](https://hack.widelab.org/finals#announcement) 的 [WeiChengTW/CodexCGU](https://github.com/WeiChengTW/CodexCGU)（`William` 分支畢業規則與 UI 設計）。在長庚大學的課程預選、課程查詢與成績查詢頁面右側顯示選課輔助面板，提供即時週課表、點擊空堂篩選課程、高解析度課表匯出、衝堂標示、自動成績同步與完整的畢業學分試算。
 
 > **聲明**：本工具為學生自製之非官方擴充功能，與長庚大學官方無關；正式送出志願、選課與畢業審核一律以校方系統、系辦及教務處公告為準。
 
