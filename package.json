@@ -1,0 +1,9 @@
+{
+  "name": "cgu-course-helper-mv3",
+  "version": "0.5.1",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  }
+}

@@ -1,0 +1,76 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readPage, enrichProviders } = require("../lib/transcript.js");
+
+const table = (headers, rows) => ({
+  tHead: { rows: [{ cells: headers.map((textContent) => ({ textContent })) }] },
+  tBodies: [{ rows: rows.map((values) => ({ cells: values.map((textContent) => ({ textContent })) })) }],
+});
+
+test("imports school earned credits and preserves distinct transfer records for review", () => {
+  const grades = table(["學年", "學期", "科目代號", "課程名稱", "成績", "實得學分"], [
+    ["114", "1", "CS101", "程式設計", "81", "3"],
+    ["114", "1", "CS102", "資料結構", "不及格", "0"],
+    ["114", "2", "PE001", "體育", "通過", "0"],
+    ["114", "2", "PE002", "體育二", "81", "0"],
+    ["115", "1", "CS111", "軟體工程", "", ""],
+  ]);
+  const transfers = table(["Year", "Semester", "Course Code", "Course Title", "Credits", "Approved"], [
+    ["114", "1", "CS101", "程式設計", "3", "核准"],
+    ["114", "2", "GE001", "藝術概論", "2", "Approved"],
+    ["114", "2", "GE002", "社會學", "2", "待審"],
+    ["114", "2", "GE003", "哲學概論", "2", "Rejected"],
+  ]);
+  const record = readPage({ querySelector: (selector) => selector.includes("#tab0") ? grades : transfers });
+  assert.equal(record.complete, true);
+  assert.equal(record.reportedCredits, 3);
+  assert.equal(record.rows.length, 7);
+  assert.deepEqual(record.rows[0], { code: "CS101", name: "程式設計", term: "114-1", credits: 3, passed: true });
+  assert.equal(record.rows[1].passed, false);
+  assert.equal(record.rows[2].passed, true);
+  assert.equal(record.rows[3].passed, undefined);
+  assert.equal(record.rows[4].passed, undefined);
+  assert.equal(record.rows[5].recognized, true);
+  assert.equal(record.rows[6].status, "unconfirmed");
+});
+
+test("rejects a table without the earned credit label instead of treating registered credits as earned", () => {
+  const grades = table(["Year", "Semester", "Course Code", "Course Title", "Grade", "Credits"], [
+    ["114", "1", "CS101", "Programming", "81", "3"],
+  ]);
+  assert.equal(readPage({ querySelector: () => grades }), null);
+});
+
+test("reads the numeric approved transfer amount and ignores failed grades with a dash", () => {
+  const grades = table(["學年", "學期", "科目代號", "課程名稱", "成績", "實得學分"], [
+    ["114", "1", "IT1018", "離散數學", "53", "--"],
+  ]);
+  const transfers = table(["學年", "學期", "科目代號", "課程名稱", "學分", "核准"], [
+    ["114", "1", "CE1001", "微積分(1)", "3", "２"],
+    ["114", "1", "CE1002", "普通物理(1)", "3", "0"],
+  ]);
+  const record = readPage({ querySelector: (selector) => selector.includes("#tab0") ? grades : transfers });
+  assert.equal(record.complete, true);
+  assert.equal(record.rows.length, 2);
+  assert.equal(record.rows[0].passed, false);
+  assert.equal(record.rows[0].credits, 0);
+  assert.equal(record.rows[1].recognized, true);
+  assert.equal(record.rows[1].credits, 2);
+});
+
+test("uses only a unique historical provider matching term, code, title and credits", async () => {
+  const record = { rows: [{ code: "GE001", name: "藝術 概論", term: "114-1", credits: 2, passed: true }] };
+  const seen = [];
+  const fetchJson = async (url) => {
+    seen.push(url);
+    if (url.pathname.endsWith("GetSemester")) return [{ ACADMICYEAR: 114, ACADMICTERM: 1, TERMID: 69 }];
+    return [
+      { CALL_ID: "GE001", CCOURSENAME: "藝術概論", ACADMICYEAR: 114, ACADMICTERM: 1, CREDITS: 2, DEPARTMENTNAME_C: "通識中心" },
+      { CALL_ID: "GE001", CCOURSENAME: "藝術概論", ACADMICYEAR: 113, ACADMICTERM: 1, CREDITS: 2, DEPARTMENTNAME_C: "藝術學系" },
+    ];
+  };
+  const enriched = await enrichProviders(record, "https://catalog.cgu.edu.tw/IsService/api/", fetchJson);
+  assert.equal(enriched.rows[0].departmentName, "通識中心");
+  assert.equal(record.rows[0].departmentName, undefined);
+  assert.deepEqual([...seen[1].searchParams], [["termid", "69"], ["call_id", "GE001"]]);
+});

@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "CGU 選課輔助",
+  "version": "0.5.1",
+  "description": "在長庚大學課程預選與課程查詢頁顯示志願課表、衝堂檢查、畢業進度與 Dcard 搜尋連結",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://raw.githubusercontent.com/WeiChengTW/CodexCGU/*",
+    "https://catalog.cgu.edu.tw/*",
+    "https://i.cgu.edu.tw/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "CGU 選課輔助",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://catalog.cgu.edu.tw/*",
+        "https://i.cgu.edu.tw/*"
+      ],
+      "js": [
+        "vendor/sql-asm.js",
+        "lib/schedule.js",
+        "lib/graduation.js",
+        "lib/transcript.js",
+        "lib/sqlite_rules.js",
+        "content/overlay.js"
+      ],
+      "run_at": "document-idle",
+      "all_frames": false
+    }
+  ]
+}

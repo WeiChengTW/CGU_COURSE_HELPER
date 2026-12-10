@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>CGU 選課輔助</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="card">
+    <header class="head">
+      <h1>CGU 選課輔助</h1>
+      <span class="badge">MV3</span>
+    </header>
+
+    <section class="section">
+      <h2>快速開啟</h2>
+      <div class="links">
+        <a href="https://catalog.cgu.edu.tw/booking" target="_blank" rel="noopener noreferrer">課程預選 ↗</a>
+        <a href="https://catalog.cgu.edu.tw/course" target="_blank" rel="noopener noreferrer">課程查詢 ↗</a>
+        <a href="https://catalog.cgu.edu.tw/stugrade" target="_blank" rel="noopener noreferrer">成績查詢 ↗</a>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>規則資料庫快取</h2>
+      <p id="cache-status" class="status">正在讀取快取狀態…</p>
+      <p id="cache-detail" class="muted"></p>
+      <div class="actions">
+        <button id="refresh-btn" type="button">立即更新資料庫</button>
+        <button id="clear-btn" type="button" class="secondary">清除快取</button>
+      </div>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
