@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CGU 選課輔助",
-  "version": "1.1.2",
+  "version": "1.2.4",
   "description": "在長庚大學課程預選與課程查詢頁顯示志願課表、衝堂檢查與畢業進度試算",
   "permissions": [
     "storage"

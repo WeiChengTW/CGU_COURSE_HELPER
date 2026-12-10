@@ -66,8 +66,9 @@
     slotFilter: new Set(),
     activeTab: "timetable",
     setupDone: false,
+    onboardStep: 1,
     theme: "system",
-    includeCurrent: true,
+    includeCurrent: false,
   };
 
   function normalize(value) {
@@ -134,7 +135,13 @@
     ) }, completedCourses, completedLowerBounds, transcriptSpecialization: specialization, analysis: transcriptAnalysis.result };
   }
 
-  const hasChromeStorage = () => Boolean(typeof chrome !== "undefined" && chrome.storage?.local);
+  const hasChromeStorage = () => {
+    try {
+      return Boolean(typeof chrome !== "undefined" && chrome.runtime?.id && chrome.storage?.local);
+    } catch (_) {
+      return false;
+    }
+  };
 
   async function readSavedTranscript() {
     try {
@@ -155,10 +162,14 @@
   function saveTranscript(value) {
     transcript = value;
     if (hasChromeStorage()) {
-      const task = value
-        ? chrome.storage.local.set({ [TRANSCRIPT_KEY]: value })
-        : chrome.storage.local.remove(TRANSCRIPT_KEY);
-      void task.catch(() => {});
+      try {
+        const task = value
+          ? chrome.storage.local.set({ [TRANSCRIPT_KEY]: value })
+          : chrome.storage.local.remove(TRANSCRIPT_KEY);
+        void task.catch(() => {});
+      } catch (_) {
+        // Extension context was reloaded; ignore until page refresh.
+      }
     } else if (value) sessionStorage.setItem(TRANSCRIPT_KEY, JSON.stringify(value));
     else sessionStorage.removeItem(TRANSCRIPT_KEY);
   }
@@ -183,7 +194,11 @@
       setupDone: state.setupDone,
     };
     if (hasChromeStorage()) {
-      void chrome.storage.local.set({ [STORAGE_KEY]: payload }).catch(() => {});
+      try {
+        void chrome.storage.local.set({ [STORAGE_KEY]: payload }).catch(() => {});
+      } catch (_) {
+        // Extension context was reloaded; localStorage fallback below still persists.
+      }
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -217,7 +232,7 @@
       }
       state.open = saved.open !== false;
       state.theme = saved.theme === "light" || saved.theme === "dark" ? saved.theme : "system";
-      state.includeCurrent = saved.includeCurrent !== false;
+      state.includeCurrent = saved.includeCurrent === true;
       if (typeof saved.setupDone === "boolean") state.setupDone = saved.setupDone;
       else if (profileData.departmentId && profileData.entryYear) state.setupDone = true;
       if (!state.setupDone) state.activeTab = "settings";
@@ -416,6 +431,23 @@
       #cgu-overlay-panel .cgu-alloc-info small { font-size: 11.5px; color: var(--cgu-muted); }
       #cgu-overlay-panel .cgu-alloc-select { flex: 0 0 auto; max-width: 175px; min-width: 140px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--cgu-border-strong); background: var(--cgu-surface); color: var(--cgu-ink); font: inherit; font-size: 12.5px; }
       #cgu-overlay-panel .cgu-alloc-footer { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-wizard-card { padding: 20px; }
+      #cgu-overlay-panel .cgu-wizard-card h3 { font-size: 16px; margin-bottom: 14px; }
+      #cgu-overlay-panel .cgu-onboard-step { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; color: var(--cgu-primary); letter-spacing: 0.03em; margin-bottom: 8px; }
+      #cgu-overlay-panel .cgu-wizard-dots { display: flex; gap: 6px; margin: 6px 0 18px; }
+      #cgu-overlay-panel .cgu-wizard-dots > span { flex: 1; height: 4px; border-radius: 999px; background: var(--cgu-border); transition: background 180ms ease; }
+      #cgu-overlay-panel .cgu-wizard-dots > span.is-active { background: var(--cgu-primary-btn-bg); }
+      #cgu-overlay-panel .cgu-wizard-summary { padding: 12px 14px; border-radius: 10px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); margin: 12px 0; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+      #cgu-overlay-panel .cgu-wizard-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-detect-pill { padding: 10px 12px; border-radius: 10px; background: rgba(35, 107, 56, 0.1); border: 1px solid rgba(35, 107, 56, 0.3); color: var(--cgu-success); font-size: 12.5px; font-weight: 700; margin-bottom: 16px; }
+      #cgu-overlay-panel .cgu-detect-pill.warn { background: var(--cgu-tab-bg); border-color: var(--cgu-tab-border); color: var(--cgu-tab-ink); }
+      #cgu-overlay-panel .cgu-toggle-card.is-checked {
+        background: var(--cgu-primary-btn-bg); border-color: var(--cgu-primary-btn-bg); color: #ffffff;
+        box-shadow: 0 4px 12px rgba(91, 43, 134, 0.22);
+      }
+      #cgu-overlay-panel .cgu-toggle-card.is-checked strong { color: #ffffff; }
+      #cgu-overlay-panel .cgu-toggle-card.is-checked small { color: rgba(255, 255, 255, 0.86); }
+      #cgu-overlay-panel .cgu-toggle-card.is-checked input { accent-color: #ffffff; }
       #cgu-overlay-panel .cgu-sync-strip { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border-radius: 12px; background: var(--cgu-surface); border: 1px solid var(--cgu-border); margin-bottom: 10px; font-size: 12.5px; }
       #cgu-overlay-panel .cgu-sync-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
       #cgu-overlay-panel .cgu-sync-info strong { font-size: 12.5px; color: var(--cgu-ink); }
@@ -2200,21 +2232,149 @@
     return label;
   }
 
-  function renderSettings() {
+  function renderOnboardingWizard(profile) {
     const section = el("section");
-    const profile = currentProfile();
+    const step = state.onboardStep || 1;
+    const card = el("div", "cgu-card cgu-wizard-card");
+    card.style.borderColor = "var(--cgu-primary)";
+    card.append(el("div", "cgu-onboard-step", `初始設定 ・ 步驟 ${step}／3`));
+    const dots = el("div", "cgu-wizard-dots");
+    for (let i = 1; i <= 3; i += 1) {
+      dots.append(el("span", i <= step ? "is-active" : ""));
+    }
+    card.append(dots);
 
-    if (!state.setupDone) {
-      const welcome = el("div", "cgu-card");
-      welcome.style.borderColor = "var(--cgu-primary)";
-      welcome.append(
-        el("h3", "", "👋 歡迎使用 CGU 選課輔助"),
-        el("p", "cgu-muted", "首次使用請先確認下方的系所、入學年度、榮譽學程與修課中計算設定，完成後即可開始排課與檢視畢業進度。"),
+    if (step === 1) {
+      card.append(el("h3", "", "確認系所與入學年度"));
+      if (state.rules) {
+        const deptObj = state.rules.departments.find(({ id }) => String(id) === profile.departmentId);
+        if (deptObj && profile.entryYear) {
+          card.append(el("div", "cgu-detect-pill", `✓ 已自動偵測：${deptObj.name}・${profile.entryYear} 入學`));
+        } else {
+          card.append(el("div", "cgu-detect-pill warn", "尚未偵測到學籍，請手動選擇"));
+        }
+        const fields = el("div", "cgu-fields");
+        const options = state.rules.departments.map(({ id, name }) => [String(id), name]);
+        const years = [...new Set([...state.rules.programs.map((program) => program.entryYear), ...state.rules.general.map((item) => item.entryYear)])]
+          .filter(Number.isInteger).sort((a, b) => b - a);
+        const inputs = [
+          ["departmentId", "系所", options],
+          ["entryYear", "入學學年度", years.map((year) => [String(year), String(year)])],
+        ];
+        if (getPrograms().length > 1) inputs.push(["programName", "修業組別", getPrograms().map(({ programName }) => [programName, programName])]);
+        for (const [field, label, choices] of inputs) {
+          const wrapper = selectField(label, choices, profile[field], (value) => changeCohort(field, value));
+          wrapper.querySelector("select").dataset.cohort = field;
+          fields.append(wrapper);
+        }
+        card.append(fields);
+      } else {
+        card.append(el("p", "cgu-muted", "載入規則資料庫中…"));
+      }
+      const nav = el("div", "cgu-wizard-nav");
+      const skip = button("略過", "", () => {
+        state.setupDone = true;
+        state.activeTab = isGrade() ? "graduation" : "timetable";
+        refresh();
+      });
+      const next = button("下一步 →", "cgu-btn-primary", () => {
+        if (!profileData.departmentId || !profileData.entryYear) {
+          announce("請先選擇系所與入學學年度。");
+          return;
+        }
+        state.onboardStep = 2;
+        renderPanel();
+      });
+      nav.append(skip, next);
+      card.append(nav);
+    } else if (step === 2) {
+      card.append(el("h3", "", "計算選項"));
+      const honorsLabel = el("label", profile.honors === true ? "cgu-toggle-card is-checked" : "cgu-toggle-card");
+      honorsLabel.style.marginBottom = "12px";
+      const honorsBox = el("input");
+      honorsBox.type = "checkbox";
+      honorsBox.checked = profile.honors === true;
+      honorsBox.addEventListener("change", () => {
+        const record = profileData.records[profileKey()] ??= { completed: {}, confirmations: {} };
+        record.honors = honorsBox.checked;
+        refresh();
+      });
+      const honorsText = el("div");
+      honorsText.append(
+        el("strong", "", "我有修讀榮譽學程"),
+        el("small", "", "套用通識抵免與進階專業 3 學分"),
       );
-      section.append(welcome);
+      honorsLabel.append(honorsBox, honorsText);
+      card.append(honorsLabel);
+
+      const curLabel = el("label", state.includeCurrent ? "cgu-toggle-card is-checked" : "cgu-toggle-card");
+      const curBox = el("input");
+      curBox.type = "checkbox";
+      curBox.checked = state.includeCurrent;
+      curBox.addEventListener("change", () => {
+        state.includeCurrent = curBox.checked;
+        refresh();
+      });
+      const curText = el("div");
+      curText.append(
+        el("strong", "", "納入修課中與規劃中課程"),
+        el("small", "", "假設皆會通過；取消則僅計實得學分"),
+      );
+      curLabel.append(curBox, curText);
+      card.append(curLabel);
+
+      const nav = el("div", "cgu-wizard-nav");
+      nav.append(
+        button("← 上一步", "", () => { state.onboardStep = 1; renderPanel(); }),
+        button("下一步 →", "cgu-btn-primary", () => { state.onboardStep = 3; renderPanel(); }),
+      );
+      card.append(nav);
+    } else {
+      const deptObj = state.rules?.departments?.find(({ id }) => String(id) === profile.departmentId);
+      card.append(el("h3", "", "確認並同步成績"));
+      const summary = el("div", "cgu-wizard-summary");
+      summary.append(
+        el("div", "", `系級：${deptObj ? deptObj.name : "未選擇"}・${profile.entryYear || "—"} 入學`),
+        el("div", "", `榮譽學程：${profile.honors ? "已啟用" : "未啟用"}`),
+        el("div", "", `修課中課程：${state.includeCurrent ? "納入計算" : "僅計實得"}`),
+      );
+      card.append(summary, el("p", "cgu-muted", "將同步歷年成績、抵免與當期修課（僅存本機，不保存學號姓名）。"));
+      if (transcriptNotice) card.append(el("p", "cgu-muted", transcriptNotice));
+      const nav = el("div", "cgu-wizard-nav");
+      nav.append(
+        button("← 上一步", "", () => { state.onboardStep = 2; renderPanel(); }),
+      );
+      const rightBtns = el("div", "cgu-sync-btns");
+      const skipSync = button("略過同步", "", () => {
+        state.setupDone = true;
+        state.activeTab = isGrade() ? "graduation" : "timetable";
+        refresh();
+      });
+      const startBtn = button(importInProgress ? "同步中…" : "同步並開始 →", "cgu-btn-primary", async () => {
+        state.setupDone = true;
+        persist();
+        if (isGrade()) await importTranscript();
+        else await syncTranscriptFromApi(false);
+        state.activeTab = "graduation";
+        refresh();
+      });
+      startBtn.disabled = importInProgress;
+      rightBtns.append(skipSync, startBtn);
+      nav.append(rightBtns);
+      card.append(nav);
     }
 
-    // 1. Cohort + Honors + IncludeCurrent card (primary onboarding settings)
+    section.append(card);
+    return section;
+  }
+
+  function renderSettings() {
+    const profile = currentProfile();
+    if (!state.setupDone) return renderOnboardingWizard(profile);
+
+    const section = el("section");
+
+    // 1. Cohort + Honors + IncludeCurrent card
     const ruleCard = el("div", "cgu-card");
     ruleCard.append(el("h3", "", "系級與計算規則"));
     if (state.rules) {
@@ -2280,17 +2440,6 @@
     }
 
     ruleCard.append(renderIncludeCurrentToggle());
-    if (!state.setupDone) {
-      const doneRow = el("div", "cgu-transcript-actions");
-      doneRow.style.marginTop = "12px";
-      const doneBtn = button("完成設定，開始使用 →", "cgu-btn-primary", () => {
-        state.setupDone = true;
-        state.activeTab = isGrade() ? "graduation" : "timetable";
-        refresh();
-      });
-      doneRow.append(doneBtn);
-      ruleCard.append(doneRow);
-    }
     section.append(ruleCard);
 
     // 2. Theme card
@@ -2314,6 +2463,17 @@
       const manualCard = el("div", "cgu-card");
       manualCard.append(renderProfile(profile));
       section.append(manualCard);
+    }
+
+    if (state.setupDone) {
+      const resetRow = el("div", "cgu-transcript-actions");
+      resetRow.style.marginTop = "12px";
+      resetRow.append(button("重新開啟初始設定引導", "", () => {
+        state.setupDone = false;
+        state.onboardStep = 1;
+        refresh();
+      }));
+      section.append(resetRow);
     }
 
     return section;
@@ -2727,7 +2887,11 @@
         detectedCohort.entryYear === normalized.entryYear) return;
     detectedCohort = normalized;
     if (hasChromeStorage()) {
-      void chrome.storage.local.set({ [DETECTED_COHORT_KEY]: normalized }).catch(() => {});
+      try {
+        void chrome.storage.local.set({ [DETECTED_COHORT_KEY]: normalized }).catch(() => {});
+      } catch (_) {
+        // Extension context was reloaded; ignore until page refresh.
+      }
     }
   }
 
@@ -2903,7 +3067,7 @@
     renderPanel();
     updatePage();
     void probeStuCourseCohort();
-    if (!transcript && !isGrade()) void syncTranscriptFromApi(true);
+    if (state.setupDone && !transcript && !isGrade()) void syncTranscriptFromApi(true);
     void loadRules();
     if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
