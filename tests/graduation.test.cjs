@@ -648,3 +648,14 @@ test('code-prefix provider inference and graduate institute alias resolve ambigu
   assert.equal(result.completed.elective, 6);
   assert.equal(result.completed.department_elective, 6);
 });
+
+test('biomedical 112 lists the research program and counts its courses as department electives', () => {
+  const bundled = require('../data/rules.json');
+  const biomedical = { departmentId: 17, entryYear: 112, programName: '大學部', completed: {}, confirmations: {} };
+  const names = evaluate(bundled, biomedical, [], '114-2').studyPrograms.map((item) => item.name);
+  assert.ok(names.includes('生醫研究專業學程'));
+  const rows = ['科學寫作', '心血管生理學', '代謝體學', '生物演化'].map((name) => ({ name, term: '114-1', credits: 2, passed: true }));
+  const result = analyzeTranscript(bundled, biomedical, { rows, complete: true });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.completed.elective, 8);
+});
