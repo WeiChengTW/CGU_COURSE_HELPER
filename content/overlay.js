@@ -667,6 +667,9 @@
       .cgu-course-table .cgu-row-conflict { display: inline-block; margin-left: 5px; padding: 2px 7px; border-radius: 999px; background: #b82e35; color: #ffffff; font-weight: 700; font-size: 11.5px; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice { display: inline-block; margin: 3px 0 0 5px; padding: 2px 7px; border-radius: 999px; background: #f3ece1; color: #5e5043; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice.cgu-recommended { background: #f0e7f7; color: #5b2b86; }
+      .cgu-course-table .cgu-row-advice.cgu-completed { background: #236b38; color: #ffffff; font-weight: 700; }
+      .cgu-course-table tr.cgu-completed-row > td:not(:has(.cgu-row-advice)) { opacity: 0.5; }
+      .cgu-course-table tr.cgu-completed-row .cgu-course-name > :not(.cgu-row-advice) { opacity: 0.5; }
       html.cgu-modal-panel #cgu-overlay-panel {
         position: fixed; top: 14px; right: 14px; z-index: 1060; margin: 0; box-sizing: border-box;
         width: clamp(400px, 33vw, 480px); max-height: calc(100vh - 28px); overflow-y: auto;
@@ -851,7 +854,10 @@
   }
 
   function coursesInTerm(term = state.term) {
-    return [...new Map([...state.selected, ...state.booked]).values()].filter((course) => course.term === term);
+    // 校方志願依志願序排在前面，其餘自己排的課接在後面。
+    const merged = new Map(state.booked);
+    for (const [key, course] of state.selected) if (!merged.has(key)) merged.set(key, course);
+    return [...merged.values()].filter((course) => course.term === term);
   }
 
   function conflictsFor(course, candidates = coursesInTerm(course.term)) {
@@ -916,9 +922,11 @@
     }
     const winners = new Set(recommended.values());
     for (const entry of entries) {
-      const { assessment, title } = entry;
+      const { assessment, title, row } = entry;
+      const completed = !winners.has(entry) && assessment?.status === "completed";
+      row?.classList.toggle("cgu-completed-row", completed);
       const label = winners.has(entry) ? "推薦補缺" : assessment?.status === "fulfilled" ? "此類已達標・無須補修"
-        : assessment?.status === "completed" ? "已修過" : assessment?.label || "";
+        : completed ? "✓ 已修過" : assessment?.label || "";
       let badge = title?.querySelector(".cgu-row-advice");
       if (!label) {
         badge?.remove();
@@ -931,6 +939,7 @@
       if (badge) {
         if (badge.textContent !== label) badge.textContent = label;
         badge.classList.toggle("cgu-recommended", winners.has(entry));
+        badge.classList.toggle("cgu-completed", completed);
         badge.title = assessment.reason;
       }
     }
@@ -1140,6 +1149,16 @@
     for (const key of state.booked.keys()) {
       if (current.has(key)) continue;
       state.booked.delete(key);
+      // 在校方頁面刪除志願時，一併移出自己的課表（加入課表會同時勾選志願，兩邊要同步）。
+      if (state.selected.delete(key)) persist();
+      changed = true;
+    }
+    // 調整志願序後，照表格順序重排。
+    const order = [...current];
+    if (order.join() !== [...state.booked.keys()].join()) {
+      const reordered = order.map((key) => [key, state.booked.get(key)]);
+      state.booked.clear();
+      reordered.forEach(([key, course]) => state.booked.set(key, course));
       changed = true;
     }
     scanRows(table, true);
@@ -1824,7 +1843,17 @@
         if (hasConf) info.append(el("small", "cgu-conflict-text", "衝堂"));
         row.append(info);
         if (!course.official) row.append(button("移除", "", () => toggleCourse(course)));
-        else row.append(el("span", "cgu-pill-soft", "校方志願"));
+        else {
+          // 已送出的志願：代按學校志願表那一列的刪除鈕，確認視窗仍由學校網站跳出。
+          const schoolRow = bookingTable() && [...bookingTable().tBodies].flatMap((body) => [...body.rows])
+            .find((item) => text(item.cells[1]?.textContent) === course.sectionId);
+          const remove = schoolRow?.cells[schoolRow.cells.length - 1]?.querySelector("button");
+          if (remove) {
+            const action = button("刪除志願", "", () => remove.click());
+            action.title = "會按下學校志願表的刪除鈕，請在學校的確認視窗按確定";
+            row.append(action);
+          } else row.append(el("span", "cgu-pill-soft", "已選志願"));
+        }
         planCard.append(row);
       }
       if (conflictPairs.size) {
