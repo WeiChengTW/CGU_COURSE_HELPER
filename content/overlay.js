@@ -667,6 +667,11 @@
       .cgu-course-table .cgu-row-conflict { display: inline-block; margin-left: 5px; padding: 2px 7px; border-radius: 999px; background: #b82e35; color: #ffffff; font-weight: 700; font-size: 11.5px; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice { display: inline-block; margin: 3px 0 0 5px; padding: 2px 7px; border-radius: 999px; background: #f3ece1; color: #5e5043; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice.cgu-recommended { background: #f0e7f7; color: #5b2b86; }
+      html.cgu-modal-panel #cgu-overlay-panel {
+        position: fixed; top: 14px; right: 14px; z-index: 1060; margin: 0; box-sizing: border-box;
+        width: clamp(400px, 33vw, 480px); max-height: calc(100vh - 28px); overflow-y: auto;
+      }
+      html.cgu-modal-panel .modal:has(#cframe) { padding-right: calc(clamp(400px, 33vw, 480px) + 28px) !important; }
       @media (max-width: 1180px) {
         .cgu-layout { grid-template-columns: minmax(0, 1fr); }
         #cgu-overlay-panel { position: relative; top: auto; max-height: none; overflow: hidden; grid-column: 1; grid-row: auto; margin-bottom: 12px; }
@@ -721,6 +726,13 @@
     const layout = table?.closest(".container") || document.querySelector("main form [name=termid]")?.closest(".container");
     if (!layout) return;
     layout.classList.add("cgu-layout");
+    // 預選頁的「課程查詢」視窗會蓋住整頁，開著時把面板移到 body 浮在視窗右側。
+    const modalOpen = isBooking() && Boolean(document.querySelector(".modal iframe#cframe"));
+    document.documentElement.classList.toggle("cgu-modal-panel", modalOpen);
+    if (modalOpen) {
+      if (panel.parentElement !== document.body) document.body.append(toggle, panel);
+      return;
+    }
     if (panel.parentElement !== layout) {
       panel.parentElement?.classList.remove("cgu-layout", "cgu-hidden");
       layout.append(toggle, panel);
@@ -924,6 +936,14 @@
     }
   }
 
+  const checkedRows = new WeakMap();
+
+  // 預選頁課程查詢視窗（iframe）裡校方的「選擇」勾選框；勾起來按「確定」才會送出志願。
+  // 要用 click() 而非設定 checked，網站的 React 才會收到變更。
+  function bookingCheckbox(row) {
+    return row.ownerDocument !== document ? row.querySelector("input[type=checkbox]") : null;
+  }
+
   function scanRows(table, official = false) {
     const header = table?.tHead?.rows[0];
     if (!header) return "";
@@ -951,13 +971,23 @@
       if (!official && !actions) {
         actions = el("td", "cgu-overlay-actions");
         actions.append(button("加入課表", "", () => {
-          if (rowData.has(row)) void toggleCourse(rowData.get(row));
+          if (!rowData.has(row)) return;
+          const data = rowData.get(row);
+          void toggleCourse(data);
+          const box = bookingCheckbox(row);
+          if (box && box.checked !== state.selected.has(courseKey(data))) box.click();
         }));
         row.append(actions);
       }
       const key = courseKey(data);
       const booked = state.booked.has(key);
       const selected = state.selected.has(key);
+      // 打開視窗前就排進課表的課，第一次出現時幫忙勾一次；之後只由按鈕切換，不跟使用者搶勾選。
+      const box = bookingCheckbox(row);
+      if (box && checkedRows.get(row) !== key) {
+        checkedRows.set(row, key);
+        if (selected && !box.checked) box.click();
+      }
       const action = actions?.querySelector("button");
       const label = booked ? "已在校方志願" : selected ? "移除課表" : "加入課表";
       if (action) {
@@ -3556,14 +3586,18 @@
       });
     }
     let pending;
-    new MutationObserver((mutations) => {
+    const pageObserver = new MutationObserver((mutations) => {
       if (mutations.every(({ target }) => panel.contains(target))) return;
       clearTimeout(pending);
       pending = setTimeout(() => {
         updatePage();
         if (isSupportedPage() && !isGrade() && !state.rules && !state.rulesError) void loadRules();
       }, 80);
-    }).observe(document.getElementById("root") || document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const root = document.getElementById("root");
+    pageObserver.observe(root || document.body, { childList: true, subtree: true, characterData: true });
+    // 課程查詢視窗以 portal 掛在 body 底下，不在 #root 內。
+    if (root) pageObserver.observe(document.body, { childList: true });
     document.addEventListener("change", (event) => {
       if (event.target.matches("main select[name=termid]")) setTimeout(updatePage, 80);
     });
