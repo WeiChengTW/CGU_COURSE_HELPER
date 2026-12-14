@@ -2333,6 +2333,12 @@
       if (rule.coverage === "missing") chip.title = "資料庫暫缺此領域的課程分類資料。";
       chip.append(el("span", "", rule.label));
       const fig = el("strong", "", `${rule.earned == null && credits > 0 ? "≥" : ""}${formatNumber(credits)}`);
+      // 排進課表的課（暫選）另外顯示，跟上方「系選修」的暫選預覽一致。
+      const planned = rule.projected ?? rule.projectedLowerBound ?? 0;
+      if (planned > credits) {
+        fig.append(` → ${formatNumber(planned)}`);
+        chip.title = `暫選後 ${formatNumber(planned)} 學分`;
+      }
       if (rule.target != null) fig.append(el("small", "", `/ ${formatNumber(rule.target)}`));
       chip.append(fig);
       grid.append(chip);
@@ -2346,7 +2352,9 @@
       const statusText = met
         ? `✓ 領域要求已達成（${formatNumber(metCount)} / ${formatNumber(targetCount)} 領域）`
         : `領域要求尚未達成（目前 ${formatNumber(metCount)} / ${formatNumber(targetCount)} 領域）`;
-      container.append(el("p", met ? "cgu-domain-status is-done" : "cgu-domain-status", statusText));
+      const plannedCount = info.gate.projected ?? info.gate.projectedLowerBound ?? 0;
+      const plannedText = !met && plannedCount > metCount ? `，暫選後 ${formatNumber(plannedCount)} 領域` : "";
+      container.append(el("p", met ? "cgu-domain-status is-done" : "cgu-domain-status", statusText + plannedText));
     }
     if (info.gate?.requiredCourse) {
       container.append(el("p", "cgu-muted",
