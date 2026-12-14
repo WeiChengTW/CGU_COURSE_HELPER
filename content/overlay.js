@@ -63,6 +63,9 @@
     fromRecommendation: false,
     hideConflicts: false,
     onlyNeeded: false,
+    typeFilter: "",
+    creditFilter: new Set(),
+    hideCompleted: false,
     slotFilter: new Set(),
     activeTab: "timetable",
     setupDone: false,
@@ -667,6 +670,11 @@
       .cgu-course-table .cgu-row-conflict { display: inline-block; margin-left: 5px; padding: 2px 7px; border-radius: 999px; background: #b82e35; color: #ffffff; font-weight: 700; font-size: 11.5px; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice { display: inline-block; margin: 3px 0 0 5px; padding: 2px 7px; border-radius: 999px; background: #f3ece1; color: #5e5043; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
       .cgu-course-table .cgu-row-advice.cgu-recommended { background: #f0e7f7; color: #5b2b86; }
+      .cgu-list-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: #f8f3ec; border: 1px solid #e5dac8; color: #2c231c; font-size: 14px; }
+      .cgu-list-filter label, .cgu-list-filter .cgu-filter-credits { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-weight: 500; }
+      .cgu-list-filter .cgu-filter-credits { gap: 12px; cursor: default; }
+      .cgu-list-filter input[type=checkbox] { accent-color: #5b2b86; width: 15px; height: 15px; margin: 0; }
+      .cgu-list-filter .cgu-filter-select { width: auto; padding: 3px 8px; border-radius: 6px; border: 1px solid #e5dac8; background: #ffffff; color: #2c231c; font-size: 14px; }
       .cgu-course-table .cgu-row-advice.cgu-completed { background: #236b38; color: #ffffff; font-weight: 700; }
       .cgu-course-table tr.cgu-completed-row > td:not(:has(.cgu-row-advice)) { opacity: 0.5; }
       .cgu-course-table tr.cgu-completed-row .cgu-course-name > :not(.cgu-row-advice) { opacity: 0.5; }
@@ -953,6 +961,84 @@
     return row.ownerDocument !== document ? row.querySelector("input[type=checkbox]") : null;
   }
 
+  // 篩選列放在學校「課程查詢」表單卡片下方（課程查詢頁與預選頁的查詢視窗），搜尋前就看得到。
+  // 只在缺少或系所設定改變時重建，避免每次更新都改 DOM 觸發 MutationObserver 迴圈。
+  function mountListFilters(targetDocument) {
+    const search = [...targetDocument.querySelectorAll("button")].find((node) => normalize(node.textContent).endsWith("搜尋"));
+    const anchor = search?.closest(".card");
+    if (!anchor) return;
+    let bar = anchor.nextElementSibling;
+    if (!bar?.classList.contains("cgu-list-filter")) {
+      bar = el("div", "cgu-list-filter");
+      anchor.after(bar);
+    }
+    const sig = profileData.departmentId && profileData.entryYear ? "profile" : "none";
+    if (bar.dataset.sig === sig) return;
+    bar.dataset.sig = sig;
+    bar.replaceChildren(el("strong", "", "篩選"));
+    const conflictToggle = el("input");
+    conflictToggle.type = "checkbox";
+    conflictToggle.checked = state.hideConflicts;
+    conflictToggle.addEventListener("change", () => {
+      state.hideConflicts = conflictToggle.checked;
+      updatePage();
+    });
+    const conflictLabel = el("label");
+    conflictLabel.append(conflictToggle, " 隱藏衝堂課程");
+    bar.append(conflictLabel);
+    if (profileData.departmentId && profileData.entryYear) {
+      const neededToggle = el("input");
+      neededToggle.type = "checkbox";
+      neededToggle.checked = state.onlyNeeded;
+      neededToggle.addEventListener("change", () => {
+        state.onlyNeeded = neededToggle.checked;
+        updatePage();
+      });
+      const neededLabel = el("label");
+      neededLabel.append(neededToggle, " 只顯示我需要的課");
+      bar.append(neededLabel);
+      const completedToggle = el("input");
+      completedToggle.type = "checkbox";
+      completedToggle.checked = state.hideCompleted;
+      completedToggle.addEventListener("change", () => {
+        state.hideCompleted = completedToggle.checked;
+        updatePage();
+      });
+      const completedLabel = el("label");
+      completedLabel.append(completedToggle, " 隱藏已修過");
+      bar.append(completedLabel);
+    }
+    const typeSelect = el("select", "cgu-filter-select");
+    typeSelect.setAttribute("aria-label", "必選修篩選");
+    for (const [value, label] of [["", "必修＋選修"], ["required", "只看必修"], ["elective", "只看選修"]]) {
+      const option = el("option", "", label);
+      option.value = value;
+      typeSelect.append(option);
+    }
+    typeSelect.value = state.typeFilter;
+    typeSelect.addEventListener("change", () => {
+      state.typeFilter = typeSelect.value;
+      updatePage();
+    });
+    bar.append(typeSelect);
+    const creditGroup = el("span", "cgu-filter-credits");
+    creditGroup.append("學分：");
+    for (const credit of [4, 3, 2, 1]) {
+      const creditToggle = el("input");
+      creditToggle.type = "checkbox";
+      creditToggle.checked = state.creditFilter.has(credit);
+      creditToggle.addEventListener("change", () => {
+        if (creditToggle.checked) state.creditFilter.add(credit);
+        else state.creditFilter.delete(credit);
+        updatePage();
+      });
+      const creditLabel = el("label");
+      creditLabel.append(creditToggle, ` ${credit}`);
+      creditGroup.append(creditLabel);
+    }
+    bar.append(creditGroup);
+  }
+
   function scanRows(table, official = false) {
     const header = table?.tHead?.rows[0];
     if (!header) return "";
@@ -1038,6 +1124,15 @@
           if (!matchesSlot) hide = true;
         }
         if (!hide && state.hideConflicts && hasConflict && !isPicked) hide = true;
+        if (!hide && !isPicked && state.typeFilter && data.courseType !== state.typeFilter) hide = true;
+        if (!hide && !isPicked && state.creditFilter.size && !state.creditFilter.has(data.credits)) hide = true;
+        if (!hide && !isPicked && state.hideCompleted && courseAdvice) {
+          // 必修課不會有「已修過」標籤，另外比對成績單的科目代號或課名。
+          const code = normalize(data.code).toUpperCase();
+          const name = normalize(data.name);
+          if (assessment?.status === "completed" || (courseAdvice.profile?.completedCourses || []).some((course) =>
+            (code && normalize(course.code).toUpperCase() === code) || (name && normalize(course.name) === name))) hide = true;
+        }
         if (!hide && state.onlyNeeded && courseAdvice && !isPicked) {
           const normName = normalize(data.name);
           const neededRequired = missingRequired.size ? missingRequired.has(normName) : allRequired.has(normName);
@@ -1097,6 +1192,7 @@
     frameDocument = null;
     const table = document.getElementById("tb1");
     mountPanel(table);
+    mountListFilters(document);
     const resultTerm = scanRows(table);
     const picker = document.querySelector("main select[name=termid]");
     applyRecommendationSearch(picker);
@@ -1178,6 +1274,7 @@
     }
     if (child?.head) {
       injectStyle(child);
+      mountListFilters(child);
       scanRows(child.getElementById("tb1"));
     }
     return changed;
@@ -1768,29 +1865,7 @@
     }
     section.append(grid);
     const filterBar = el("div", "cgu-filter-bar");
-    filterBar.append(el("span", "cgu-filter-title", "左側課程列表篩選"));
-    const conflictToggle = el("input");
-    conflictToggle.type = "checkbox";
-    conflictToggle.checked = state.hideConflicts;
-    conflictToggle.addEventListener("change", () => {
-      state.hideConflicts = conflictToggle.checked;
-      updatePage();
-    });
-    const conflictLabel = el("label");
-    conflictLabel.append(conflictToggle, " 隱藏衝堂課程");
-    filterBar.append(conflictLabel);
-    if (profileData.departmentId && profileData.entryYear) {
-      const neededToggle = el("input");
-      neededToggle.type = "checkbox";
-      neededToggle.checked = state.onlyNeeded;
-      neededToggle.addEventListener("change", () => {
-        state.onlyNeeded = neededToggle.checked;
-        updatePage();
-      });
-      const neededLabel = el("label");
-      neededLabel.append(neededToggle, " 只顯示我需要的課");
-      filterBar.append(neededLabel);
-    }
+    filterBar.append(el("span", "cgu-filter-title", "課表時段篩選"));
     if (state.slotFilter.size > 0) {
       const byDay = new Map();
       for (const key of state.slotFilter) {
