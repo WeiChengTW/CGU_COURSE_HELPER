@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { readPage, fromApi, enrichProviders } = require("../lib/transcript.js");
+const { readPage, fromApi, enrichProviders, mergePreserved } = require("../lib/transcript.js");
 
 const table = (headers, rows) => ({
   tHead: { rows: [{ cells: headers.map((textContent) => ({ textContent })) }] },
@@ -112,4 +112,28 @@ test("treats 0-credit courses with numeric passing grade >= 60 as passed", () =>
   assert.equal(result.rows[0].passed, true);
   assert.equal(result.rows[1].passed, true);
   assert.equal(result.rows[2].passed, false);
+});
+
+test("mergePreserved keeps currentCourses, currentTerm, and enriched providers when re-importing from stugrade", () => {
+  const previous = {
+    rows: [
+      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, passed: true, departmentName: "資訊工程學系" },
+    ],
+    currentTerm: "115-1",
+    currentCourses: [
+      { code: "IT4001", name: "軟硬體專題(3)", term: "115-1", credits: 1, enrolled: true },
+      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, enrolled: true },
+    ],
+  };
+  const nextRecord = {
+    rows: [
+      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, passed: true },
+    ],
+    reportedCredits: 3,
+  };
+  const merged = mergePreserved(nextRecord, previous);
+  assert.equal(merged.rows[0].departmentName, "資訊工程學系");
+  assert.equal(merged.currentTerm, "115-1");
+  assert.equal(merged.currentCourses.length, 1);
+  assert.equal(merged.currentCourses[0].code, "IT4001");
 });

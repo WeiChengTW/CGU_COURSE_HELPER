@@ -751,7 +751,7 @@
     layout.classList.toggle("cgu-hidden", !state.open);
   }
 
-  let gradeAutoImported = false;
+  let gradeAutoImported = 0;
 
   function mountGradePanel() {
     const layout = document.querySelector("main #tab0 table")?.closest(".container");
@@ -762,16 +762,17 @@
       layout.append(toggle, panel);
       layout.classList.toggle("cgu-hidden", !state.open);
     }
-    if (!gradeAutoImported) {
-      const data = transcriptReader?.readPage(document);
-      if (data?.rows?.length) {
-        gradeAutoImported = true;
-        try {
-          saveTranscript(cohortReady() ? { ...data, cohort: profileKey() } : data);
-          announce(`已自動匯入 ${data.rows.length} 筆成績或抵免紀錄。`);
-        } catch (_) {
-          // User can still trigger manual import.
-        }
+    const raw = transcriptReader?.readPage(document);
+    // Re-import when the transfer table finishes loading after the grade table.
+    if (raw?.rows?.length && raw.rows.length !== gradeAutoImported) {
+      gradeAutoImported = raw.rows.length;
+      const data = transcriptReader.mergePreserved ? transcriptReader.mergePreserved(raw, transcript) : raw;
+      try {
+        saveTranscript(cohortReady() ? { ...data, cohort: profileKey() } : data);
+        const curNote = data.currentCourses?.length ? `（含當期修課中 ${data.currentCourses.length} 門）` : "";
+        announce(`已自動匯入 ${data.rows.length} 筆成績或抵免紀錄${curNote}。`);
+      } catch (_) {
+        // User can still trigger manual import.
       }
     }
   }
@@ -2119,20 +2120,93 @@
     refresh(false);
   }
 
+  async function fetchCurrentTermCourses(gradedRows, semResponse = null) {
+    if (location.origin !== "https://catalog.cgu.edu.tw") return null;
+    let stid = "";
+    let token = "";
+    try {
+      stid = text(localStorage.getItem("stid"));
+      token = text(localStorage.getItem("tokenSc")) || text(localStorage.getItem("token"));
+    } catch (_) {
+      // Storage unavailable.
+    }
+    if (!stid || !token) return null;
+    const authInit = {
+      credentials: "include",
+      headers: { token },
+      signal: AbortSignal.timeout(15000),
+    };
+    let currentCourses = [];
+    let currentTerm = "";
+    try {
+      const semRes = semResponse ?? await fetch(`${CATALOG_API}Course/GetSemester`, { credentials: "omit", signal: AbortSignal.timeout(8000) }).catch(() => null);
+      const semesters = semRes?.ok ? await semRes.json() : [];
+      const activeSemesters = (Array.isArray(semesters) ? semesters : [])
+        .filter((s) => s?.TERMID && String(s.FINISHED) === "0")
+        .slice(0, 3);
+      const gradedKeys = new Set((gradedRows || []).map((r) => `${r.term}:${r.code}`));
+      const seenCurrent = new Set();
+      const activeTerms = new Set();
+      const sectionLists = await Promise.all(activeSemesters.map(async (sem) => {
+        try {
+          const secRes = await fetch(
+            `${CATALOG_API}Course/GetStudentSection?termid=${encodeURIComponent(sem.TERMID)}&studentid=${encodeURIComponent(stid)}`,
+            authInit,
+          );
+          if (!secRes.ok) return [];
+          const data = await secRes.json();
+          return Array.isArray(data) ? data.map((item) => ({ item, sem })) : [];
+        } catch (_) {
+          return [];
+        }
+      }));
+      for (const { item, sem } of sectionLists.flat()) {
+        const term = `${item.ACADMICYEAR || sem.ACADMICYEAR}-${item.ACADMICTERM || sem.ACADMICTERM}`;
+        const code = text(item.CALL_ID).toUpperCase();
+        const name = text(item.CCOURSENAME);
+        const key = `${term}:${code}`;
+        if (!name || !code || gradedKeys.has(key) || seenCurrent.has(key)) continue;
+        seenCurrent.add(key);
+        activeTerms.add(term);
+        currentCourses.push({
+          sectionId: text(item.SECTIONID),
+          code,
+          name,
+          departmentName: text(item.DEPARTMENTNAME_C),
+          courseType: text(item.CLASSIFICATIONCATNAME),
+          credits: amount(item.CREDITS),
+          term,
+          slots: schedule?.parseSlots(item) || [],
+          enrolled: true,
+        });
+      }
+      if (activeTerms.size) currentTerm = [...activeTerms].sort().join(" / ");
+      return { currentTerm, currentCourses };
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function importTranscript() {
     if (importInProgress) return;
-    const data = transcriptReader.readPage(document);
-    if (!data) {
+    const raw = transcriptReader.readPage(document);
+    if (!raw) {
       announce("尚未讀到成績。請登入成績查詢並等待表格載入。");
       return;
     }
     importInProgress = true;
     try {
+      let data = transcriptReader.mergePreserved ? transcriptReader.mergePreserved(raw, transcript) : raw;
       saveTranscript(cohortReady() ? { ...data, cohort: profileKey() } : data);
-      announce(`已讀取 ${data.rows.length} 筆成績，正在自動查核開課單位…`);
+      announce(`已讀取 ${data.rows.length} 筆成績，正在同步修課中課程與查核開課單位…`);
+      const fetchedCurrent = await fetchCurrentTermCourses(data.rows);
+      if (fetchedCurrent?.currentCourses?.length) {
+        data = { ...data, currentTerm: fetchedCurrent.currentTerm, currentCourses: fetchedCurrent.currentCourses };
+      }
       const enriched = await transcriptReader.enrichProviders(data, CATALOG_API, fetchPublicJson);
       saveTranscript(cohortReady() ? { ...enriched, cohort: profileKey() } : enriched);
-      announce(`已讀取 ${enriched.rows.length} 筆成績或抵免紀錄並完成開課單位核對。`);
+      const curNote = enriched.currentCourses?.length ? `（含當期修課中 ${enriched.currentCourses.length} 門）` : "";
+      announce(`已讀取 ${enriched.rows.length} 筆成績或抵免紀錄並完成開課單位核對${curNote}。`);
     } catch (_) {
       announce("瀏覽器無法儲存匯入的成績。");
     } finally {
@@ -2212,53 +2286,9 @@
         return false;
       }
       // Fetch all unfinished (in-progress) semesters, e.g. 115-1 and 115-2
-      let currentCourses = [];
-      let currentTerm = "";
-      try {
-        const semesters = semRes?.ok ? await semRes.json() : [];
-        const activeSemesters = (Array.isArray(semesters) ? semesters : [])
-          .filter((s) => s?.TERMID && String(s.FINISHED) === "0")
-          .slice(0, 3);
-        const gradedKeys = new Set(parsed.rows.map((r) => `${r.term}:${r.code}`));
-        const seenCurrent = new Set();
-        const activeTerms = new Set();
-        const sectionLists = await Promise.all(activeSemesters.map(async (sem) => {
-          try {
-            const secRes = await fetch(
-              `${CATALOG_API}Course/GetStudentSection?termid=${encodeURIComponent(sem.TERMID)}&studentid=${encodeURIComponent(stid)}`,
-              authInit,
-            );
-            if (!secRes.ok) return [];
-            const data = await secRes.json();
-            return Array.isArray(data) ? data.map((item) => ({ item, sem })) : [];
-          } catch (_) {
-            return [];
-          }
-        }));
-        for (const { item, sem } of sectionLists.flat()) {
-          const term = `${item.ACADMICYEAR || sem.ACADMICYEAR}-${item.ACADMICTERM || sem.ACADMICTERM}`;
-          const code = text(item.CALL_ID).toUpperCase();
-          const name = text(item.CCOURSENAME);
-          const key = `${term}:${code}`;
-          if (!name || !code || gradedKeys.has(key) || seenCurrent.has(key)) continue;
-          seenCurrent.add(key);
-          activeTerms.add(term);
-          currentCourses.push({
-            sectionId: text(item.SECTIONID),
-            code,
-            name,
-            departmentName: text(item.DEPARTMENTNAME_C),
-            courseType: text(item.CLASSIFICATIONCATNAME),
-            credits: amount(item.CREDITS),
-            term,
-            slots: schedule?.parseSlots(item) || [],
-            enrolled: true,
-          });
-        }
-        if (activeTerms.size) currentTerm = [...activeTerms].sort().join(" / ");
-      } catch (_) {
-        // Optional enrichment; grade sync still succeeds without current-term list.
-      }
+      const fetchedCurrent = await fetchCurrentTermCourses(parsed.rows, semRes);
+      const currentCourses = fetchedCurrent?.currentCourses || [];
+      const currentTerm = fetchedCurrent?.currentTerm || "";
       const nextRecord = { ...parsed, currentTerm, currentCourses };
       let enrichedRecord = nextRecord;
       try {
