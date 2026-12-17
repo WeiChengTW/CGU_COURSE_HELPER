@@ -49,6 +49,7 @@ test("reads CGU rules from SQLite with writes disabled", { skip: !fs.existsSync(
     ).all().map((row) => row.year));
     assert.ok(actual.programs.some((item) => item.coverage === "source_backed"));
     assert.ok(actual.courses.length > 0);
+    assert.equal(actual.departments.filter((d) => !d.officialUrl).length, 0);
     assert.deepEqual(actual.source, source);
   } finally {
     db.close();

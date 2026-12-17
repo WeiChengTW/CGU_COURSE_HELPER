@@ -172,3 +172,27 @@ test("simulates projected GPA and rejects invalid simulation inputs", () => {
   assert.equal(simulate(summary, 3, 105, "cgu4"), null);
   assert.equal(simulate({ totalCredits: 0, totalGradePoints: 0, gpa: 0, averageScore: 0 }, 3, 85, "cgu4"), null);
 });
+
+test("Wave 8: recovers failed courseCredits from rules.courses and excludes exemptions from GPA", () => {
+  const rules = {
+    courses: [
+      { code: "IT1019", name: "微積分(1)", credits: 3, providerName: "資訊工程學系" },
+      { code: "IT1015", name: "計算機概論(1)", credits: 3, providerName: "資訊工程學系" },
+    ],
+  };
+  const summary = evaluate({
+    rows: [
+      { term: "114-1", code: "IT1019", name: "微積分(1)", score: 45, credits: 0, passed: false },
+      { term: "114-2", code: "IT1019", name: "微積分(1)", score: 75, credits: 3, passed: true },
+      { term: "114-1", code: "GE1001", name: "基礎英文(A)", score: 80, credits: 2, kind: "exemption", passed: true, recognized: true },
+      { term: "114-1", code: "GE1002", name: "英文二", gradeText: "免修", credits: 0, passed: true },
+    ],
+  }, "cgu4", rules);
+
+  assert.equal(summary.failedWithKnownCredits, 1);
+  assert.equal(summary.failedMissingCredits, 0);
+  assert.equal(summary.excludedTransferCount, 2);
+  assert.equal(summary.totalCredits, 6);
+  // (0.0 * 3 + 3.0 * 3) / 6 = 1.5
+  assert.equal(summary.gpa, 1.5);
+});

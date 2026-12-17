@@ -10,117 +10,140 @@
     {
       "id": 1,
       "name": "化工與材料工程學系",
-      "college": "工程學院"
+      "college": "工程學院",
+      "officialUrl": "https://www.cgu.edu.tw/ce/Contents?nodeId=14457"
     },
     {
       "id": 2,
       "name": "機械工程學系",
-      "college": "工程學院"
+      "college": "工程學院",
+      "officialUrl": "https://www.cgu.edu.tw/me/Subject?nodeId=11483"
     },
     {
       "id": 3,
       "name": "生物醫學工程學系",
-      "college": "工程學院"
+      "college": "工程學院",
+      "officialUrl": "https://www.cgu.edu.tw/bme/Subject?nodeId=11035"
     },
     {
       "id": 4,
       "name": "資訊工程學系",
-      "college": "工程學院"
+      "college": "工程學院",
+      "officialUrl": "https://www.cgu.edu.tw/csie/Subject/Detail/30057?nodeId=10035"
     },
     {
       "id": 5,
       "name": "電子工程學系",
-      "college": "工程學院"
+      "college": "工程學院",
+      "officialUrl": "https://www.cgu.edu.tw/elec/Subject?nodeId=12166"
     },
     {
       "id": 6,
       "name": "電機工程學系",
-      "college": "工程學院"
+      "college": "工程學院",
+      "officialUrl": "https://www.cgu.edu.tw/ee/Subject?nodeId=19900"
     },
     {
       "id": 7,
       "name": "人工智慧學系",
-      "college": "智慧運算學院"
+      "college": "智慧運算學院",
+      "officialUrl": "https://www.cgu.edu.tw/ai/Contents?nodeId=639"
     },
     {
       "id": 8,
       "name": "工商管理學系",
-      "college": "管理學院"
+      "college": "管理學院",
+      "officialUrl": "https://www.cgu.edu.tw/ibm/Contents?nodeId=14266"
     },
     {
       "id": 9,
       "name": "工業設計學系",
-      "college": "管理學院"
+      "college": "管理學院",
+      "officialUrl": "https://www.cgu.edu.tw/id/Contents?nodeId=10122"
     },
     {
       "id": 10,
       "name": "數位金融科技學系",
-      "college": "管理學院"
+      "college": "管理學院",
+      "officialUrl": "https://www.cgu.edu.tw/ft/Subject?nodeId=10063"
     },
     {
       "id": 11,
       "name": "資訊管理學系",
-      "college": "管理學院"
+      "college": "管理學院",
+      "officialUrl": "https://www.cgu.edu.tw/im/Contents?nodeId=10081"
     },
     {
       "id": 12,
       "name": "醫務管理學系",
-      "college": "管理學院"
+      "college": "管理學院",
+      "officialUrl": "https://www.cgu.edu.tw/hcm/Contents?nodeId=4494"
     },
     {
       "id": 13,
       "name": "中醫學系(雙主修_單修)",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/cm/Contents?nodeId=2800"
     },
     {
       "id": 14,
       "name": "呼吸治療學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/rc/Subject?nodeId=2858"
     },
     {
       "id": 15,
       "name": "學士後護理學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/nurse/Subject/Detail/56767?nodeId=15808"
     },
     {
       "id": 16,
       "name": "物理治療學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/pt/Contents?nodeId=4724"
     },
     {
       "id": 17,
       "name": "生物醫學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/ls/Contents?nodeId=3239"
     },
     {
       "id": 18,
       "name": "職能治療學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/dot/Contents?nodeId=8805"
     },
     {
       "id": 19,
       "name": "護理學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/nurse/Subject/Detail/56764?nodeId=15807&isCms=true"
     },
     {
       "id": 20,
       "name": "醫學影像暨放射科學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/mirs/Contents?nodeId=8951"
     },
     {
       "id": 21,
       "name": "醫學生物技術暨檢驗學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/mip/Contents?nodeId=3565"
     },
     {
       "id": 22,
       "name": "醫學科學學士學位學程",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/Uploads/upload/170a1b4f-22bc-4d52-83bc-0d2e0c357ed4.pdf"
     },
     {
       "id": 23,
       "name": "醫學系",
-      "college": "醫學院"
+      "college": "醫學院",
+      "officialUrl": "https://www.cgu.edu.tw/med/Contents?nodeId=14937"
     }
   ],
   "general": [

@@ -171,3 +171,54 @@ test("treats W / Withdrawn / Withdrawal grades with '--' credits as failed/exclu
   assert.equal(api.rows[1].passed, false);
   assert.equal(api.rows[1].credits, 0);
 });
+
+test("Wave 8: preserves 0-credit transfers, approvalTextOnly flag, exemption grades, and enriches failed courseCredits", async () => {
+  const doc = {
+    querySelector: (sel) => sel.includes("#tab0") ? table(
+      ["學年", "學期", "科目代號", "課程名稱", "成績", "實得學分"],
+      [
+        ["114", "1", "IT1019", "微積分(1)", "45", "--"],
+        ["114", "1", "GE1001", "基礎英文(A)", "免修", "--"],
+      ],
+    ) : table(
+      ["學年", "學期", "科目代號", "課程名稱", "學分", "核准"],
+      [
+        ["114", "1", "PE1001", "體育(一)", "0", "0"],
+        ["114", "1", "MA1001", "高等微積分", "4", "核准"],
+      ],
+    ),
+  };
+  const page = readPage(doc);
+  assert.equal(page.rows.length, 4);
+  assert.equal(page.rows[1].kind, "exemption");
+  assert.equal(page.rows[1].recognized, true);
+  assert.equal(page.rows[2].code, "PE1001");
+  assert.equal(page.rows[2].credits, 0);
+  assert.equal(page.rows[2].recognized, true);
+  assert.equal(page.rows[3].approvalTextOnly, true);
+  assert.equal(page.rows[3].originalCredits, 4);
+
+  const api = fromApi(
+    [{ ACADMICYEAR: "114", ACADMICTERM: "1", CALL_ID: "GE1001", CCOURSENAME: "基礎英文(A)", SCORE: "免修", PASS: "1", CREDIT: "2" }],
+    [
+      { ACADMICYEAR: "114", ACADMICTERM: "1", CALL_ID: "PE1001", CCOURSENAME: "體育(一)", CREDITS: "0", APPROVED: "0" },
+      { ACADMICYEAR: "114", ACADMICTERM: "1", CALL_ID: "IT2013", CCOURSENAME: "演算法", CREDITS: "3", APPROVED: "審核中" },
+    ],
+  );
+  assert.equal(api.rows[0].kind, "exemption");
+  assert.equal(api.rows[0].recognizedCredits, 2);
+  assert.equal(api.rows[1].credits, 0);
+  assert.equal(api.rows[1].status, "approved");
+  assert.equal(api.rows[2].status, "unconfirmed");
+
+  const enriched = await enrichProviders(
+    { rows: [{ code: "IT1019", name: "微積分(1)", term: "114-1", credits: 0, score: 45, passed: false }] },
+    "https://catalog.cgu.edu.tw/IsService/api/",
+    async (url) => {
+      if (url.pathname.endsWith("GetSemester")) return [{ ACADMICYEAR: 114, ACADMICTERM: 1, TERMID: 69 }];
+      return [{ CALL_ID: "IT1019", CCOURSENAME: "微積分(1)", ACADMICYEAR: 114, ACADMICTERM: 1, CREDITS: 3, DEPARTMENTNAME_C: "資訊工程學系" }];
+    },
+  );
+  assert.equal(enriched.rows[0].courseCredits, 3);
+  assert.equal(enriched.rows[0].departmentName, "資訊工程學系");
+});

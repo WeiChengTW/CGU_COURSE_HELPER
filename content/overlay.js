@@ -7,6 +7,42 @@
   const DATABASE_PATH = "cgu_courses.db";
   const DOCUMENT_BRANCH = "Hanson";
   const SOURCE_ROOT = `https://github.com/${REPOSITORY}/blob/${DOCUMENT_BRANCH}/${encodeURIComponent("CGU_112起課程資料")}/`;
+  const OFFICIAL_CGU_LINKS = {
+    freshman: "https://www.cgu.edu.tw/freshman/",
+    freshman115: "https://www.cgu.edu.tw/freshman/Contents/?nodeId=19531&isCms=true",
+    freshman114: "https://www.cgu.edu.tw/freshman/Contents/?nodeId=18048&isCms=true",
+    geCatalog: "https://www.cgu.edu.tw/ge/Subject?nodeId=15270",
+    geRules: "https://www.cgu.edu.tw/ge/Subject?nodeId=15318",
+    honorsManual: "https://www.cgu.edu.tw/academic/Subject?nodeId=10881",
+    transferCredit: "https://www.cgu.edu.tw/academic/Contents?nodeId=13242",
+    academicRules: "https://www.cgu.edu.tw/academic/Contents?nodeId=17584",
+    charter: "https://www.cgu.edu.tw/regulation/RegulationManagement?cdId=6d16dee7-d242-4422-a05d-abcbe868b67d",
+  };
+  const DEPT_OFFICIAL_URLS = {
+    1: "https://www.cgu.edu.tw/ce/Contents?nodeId=14457",
+    2: "https://www.cgu.edu.tw/me/Subject?nodeId=11483",
+    3: "https://www.cgu.edu.tw/bme/Subject?nodeId=11035",
+    4: "https://www.cgu.edu.tw/csie/Subject/Detail/30057?nodeId=10035",
+    5: "https://www.cgu.edu.tw/elec/Subject?nodeId=12166",
+    6: "https://www.cgu.edu.tw/ee/Subject?nodeId=19900",
+    7: "https://www.cgu.edu.tw/ai/Contents?nodeId=639",
+    8: "https://www.cgu.edu.tw/ibm/Contents?nodeId=14266",
+    9: "https://www.cgu.edu.tw/id/Contents?nodeId=10122",
+    10: "https://www.cgu.edu.tw/ft/Subject?nodeId=10063",
+    11: "https://www.cgu.edu.tw/im/Contents?nodeId=10081",
+    12: "https://www.cgu.edu.tw/hcm/Contents?nodeId=4494",
+    13: "https://www.cgu.edu.tw/cm/Contents?nodeId=2800",
+    14: "https://www.cgu.edu.tw/rc/Subject?nodeId=2858",
+    15: "https://www.cgu.edu.tw/nurse/Subject/Detail/56767?nodeId=15808",
+    16: "https://www.cgu.edu.tw/pt/Contents?nodeId=4724",
+    17: "https://www.cgu.edu.tw/ls/Contents?nodeId=3239",
+    18: "https://www.cgu.edu.tw/dot/Contents?nodeId=8805",
+    19: "https://www.cgu.edu.tw/nurse/Subject/Detail/56764?nodeId=15807&isCms=true",
+    20: "https://www.cgu.edu.tw/mirs/Contents?nodeId=8951",
+    21: "https://www.cgu.edu.tw/mip/Contents?nodeId=3565",
+    22: "https://www.cgu.edu.tw/Uploads/upload/170a1b4f-22bc-4d52-83bc-0d2e0c357ed4.pdf",
+    23: "https://www.cgu.edu.tw/med/Contents?nodeId=14937",
+  };
   const CATALOG_API = "https://catalog.cgu.edu.tw/IsService/api/";
   const STORAGE_KEY = "cgu-course-overlay-v1";
   const TRANSCRIPT_KEY = "cgu-course-overlay-transcript-v1";
@@ -757,6 +793,12 @@
         width: clamp(400px, 33vw, 480px); max-height: calc(100vh - 28px); overflow-y: auto;
       }
       html.cgu-modal-panel .modal:has(#cframe) { padding-right: calc(clamp(400px, 33vw, 480px) + 28px) !important; }
+      #cgu-overlay-panel .cgu-quick-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      #cgu-overlay-panel .cgu-quick-link { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--cgu-border-strong); background: var(--cgu-surface-soft); color: var(--cgu-primary); font-size: 12px; font-weight: 600; text-decoration: none; }
+      #cgu-overlay-panel .cgu-quick-link:hover { background: var(--cgu-primary-soft); border-color: var(--cgu-primary); }
+      #cgu-overlay-panel .cgu-current-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 11px; margin: 8px 0 12px; border-radius: 10px; border: 1px solid var(--cgu-border); background: var(--cgu-surface); font-size: 12.5px; cursor: pointer; }
+      #cgu-overlay-panel .cgu-current-pill input[type=checkbox] { accent-color: var(--cgu-primary-btn-bg); width: 15px; height: 15px; margin: 0; flex-shrink: 0; }
+      #cgu-overlay-panel .cgu-track-banner { background: var(--cgu-tab-bg); border: 1px solid var(--cgu-tab-border); color: var(--cgu-tab-ink); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
       @media (max-width: 1180px) {
         .cgu-layout { grid-template-columns: minmax(0, 1fr); }
         #cgu-overlay-panel { position: relative; top: auto; max-height: none; overflow: hidden; grid-column: 1; grid-row: auto; margin-bottom: 12px; }
@@ -2465,21 +2507,87 @@
     return section;
   }
 
-  function sourceLink(path) {
-    const relativePath = text(path).replace(/^CGU_112起課程資料\//, "");
-    const segments = relativePath.split("/");
-    if (!relativePath || segments.some((segment) => segment === ".." || segment === "." || !segment)) return null;
-    const link = el("a", "", "來源");
-    link.href = SOURCE_ROOT + segments.map(encodeURIComponent).join("/");
+  function externalLink(href, label, title = "", className = "") {
+    if (!href) return null;
+    const link = el("a", className, label);
+    link.href = href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.title = relativePath;
+    if (title) link.title = title;
     return link;
+  }
+
+  function sourceHref(path) {
+    const raw = text(path);
+    if (!raw) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    const relativePath = raw.replace(/^CGU_112起課程資料\//, "");
+    const segments = relativePath.split("/");
+    if (!relativePath || segments.some((segment) => segment === ".." || segment === "." || !segment)) return "";
+    return SOURCE_ROOT + segments.map(encodeURIComponent).join("/");
+  }
+
+  function sourceLink(path, label = "來源") {
+    const href = sourceHref(path);
+    if (!href) return null;
+    return externalLink(href, label, text(path).replace(/^CGU_112起課程資料\//, ""));
   }
 
   function appendSource(parent, source) {
     const link = sourceLink(source);
     if (link) parent.append(document.createTextNode(" "), link);
+  }
+
+  function renderOfficialLinksRow(profile, result) {
+    const dept = state.rules?.departments?.find((d) => String(d.id) === String(profile?.departmentId));
+    const entryYear = text(profile?.entryYear);
+    const deptUrl = dept?.officialUrl || DEPT_OFFICIAL_URLS[String(profile?.departmentId)] || "";
+    const programPdf = (result?.program?.sources || []).find((s) => /\.pdf$/i.test(s) || /^https?:\/\//i.test(s)) || result?.program?.sources?.[0];
+    const generalPdf = (result?.general?.sources || []).find((s) => /\.pdf$/i.test(s) || /^https?:\/\//i.test(s)) || result?.general?.sources?.[0];
+    const honorsEntry = state.rules?.honors?.find((h) => String(h.entryYear) === entryYear);
+    const honorsPdf = honorsEntry?.sources?.[0] || honorsEntry?.source || "";
+
+    const links = [];
+    if (programPdf && sourceHref(programPdf)) {
+      links.push({ href: sourceHref(programPdf), label: `本系 ${entryYear || ""} 級簡章 ↗` });
+    }
+    if (deptUrl) {
+      const shortDept = dept ? dept.name.replace(/學系$/, "系").replace(/\(雙主修_單修\)$/, "") : "本系";
+      links.push({ href: deptUrl, label: `${shortDept}官網簡章區 ↗` });
+    }
+    if (entryYear === "115") links.push({ href: OFFICIAL_CGU_LINKS.freshman115, label: "全校 115 科目表 ↗" });
+    else if (entryYear === "114") links.push({ href: OFFICIAL_CGU_LINKS.freshman114, label: "全校 114 科目表 ↗" });
+    else links.push({ href: OFFICIAL_CGU_LINKS.freshman, label: "新生入學網簡章 ↗" });
+
+    if (generalPdf && sourceHref(generalPdf)) {
+      links.push({ href: sourceHref(generalPdf), label: `${entryYear || ""} 級通識課表 PDF ↗` });
+    }
+    links.push({ href: OFFICIAL_CGU_LINKS.geCatalog, label: "通識課程表 ↗" });
+    links.push({ href: OFFICIAL_CGU_LINKS.geRules, label: "通識規章 ↗" });
+    if (profile?.honors && honorsPdf && sourceHref(honorsPdf)) {
+      links.push({ href: sourceHref(honorsPdf), label: `${entryYear || ""} 榮譽手冊 PDF ↗` });
+    }
+    links.push({ href: OFFICIAL_CGU_LINKS.honorsManual, label: "榮譽學程手冊 ↗" });
+    links.push({ href: OFFICIAL_CGU_LINKS.transferCredit, label: "抵免學分專區 ↗" });
+    links.push({ href: OFFICIAL_CGU_LINKS.academicRules, label: "教務處法規（選課／成績／轉系）↗" });
+    links.push({ href: OFFICIAL_CGU_LINKS.charter, label: "長庚大學學則 ↗" });
+
+    const wrap = el("div", "cgu-quick-links");
+    for (const item of links) {
+      const anchor = externalLink(item.href, item.label, item.href, "cgu-quick-link");
+      if (anchor) wrap.append(anchor);
+    }
+    return wrap;
+  }
+
+  function renderOfficialLinksCard(profile, result) {
+    const card = el("div", "cgu-card");
+    card.append(
+      el("h3", "", "官方簡章與規章快速複查"),
+      el("p", "cgu-muted", "若對學分計算或特殊規定有疑問，可點以下連結直接查閱原簡章或長庚大學官網規章："),
+      renderOfficialLinksRow(profile, result),
+    );
+    return card;
   }
 
   function progressLine(rule) {
@@ -2811,7 +2919,7 @@
 
     if (uniqueAllocations.length) {
       const allocHead = el("div", "cgu-alloc-head");
-      allocHead.append(el("p", "cgu-muted", `跨領域課程配置（${uniqueAllocations.length} 門，可手動指定歸入領域）：`));
+      allocHead.append(el("p", "cgu-muted", `跨領域課程配置（${uniqueAllocations.length} 門，僅供本機試算歸入領域、不會更動校務選課紀錄）：`));
       if (hasManualOverrides) allocHead.append(button("↺ 全部重設為自動", "cgu-alloc-reset", resetAllAllocations));
       container.append(allocHead);
       const actualAllocIds = new Set((info.allocations || []).map((item) => item.id));
@@ -2879,7 +2987,7 @@
         pillText = diff > 0 ? `差 ${formatNumber(diff)} 學分` : `尚缺必選 ${item.missingRequiredCourses?.length ?? 0} 門`;
         pillClass += " is-missing";
       } else if ((item.projectedCourseCount ?? item.courseCount ?? 0) > 0) {
-        pillText = `已修 ${formatNumber(item.courseCount ?? 0)} 門`;
+        pillText = `已修 ${formatNumber(item.courseCount ?? 0)} 門（共 ${formatNumber(credits)} 學分）`;
       }
       right.append(el("span", pillClass, pillText));
       top.append(left, right);
@@ -2903,6 +3011,9 @@
       card.append(summary);
 
       const body = el("div", "cgu-domain-body");
+      if (targetCredits == null) {
+        body.append(el("p", "cgu-domain-body-note", "此學程無固定總學分分母，須同時達本系選修最低學分並完成學程指定課程（請參考下方本系簡章）。"));
+      }
       if (item.missingRequiredCourses?.length) {
         body.append(el("p", "cgu-domain-body-note", `尚缺學程課程：${item.missingRequiredCourses.join("、")}`));
       }
@@ -3117,7 +3228,10 @@
       const ownShort = ownRule && ownRule.status === "missing";
       const effectiveStatus = ownShort && status === "met" ? "missing" : status;
       const badge = el("span", `cgu-check-badge ${effectiveStatus === "met" ? "met" : effectiveStatus === "missing" ? "missing" : ""}`, effectiveStatus === "met" ? "✓" : effectiveStatus === "missing" ? "!" : "?");
-      badge.title = effectiveStatus === "met" ? "已達成" : ownShort ? `本系選修尚缺 ${formatNumber(ownRule.missing)} 學分` : effectiveStatus === "missing" && missing != null ? `缺 ${formatNumber(missing)} ${unit}` : "待確認";
+      badge.title = effectiveStatus === "met" ? "已達成"
+        : ownShort ? `本系選修尚缺 ${formatNumber(ownRule.missing)} 學分`
+          : effectiveStatus === "missing" && missing != null ? `缺 ${formatNumber(missing)} ${unit}`
+            : "含待確認項目或未同步抵免表，顯示「?」或「≥」下界；展開可查看說明";
       right.append(ratio, badge);
     }
     top.append(left, right);
@@ -3149,11 +3263,48 @@
     if (isExternal) statusParts.push(`最多採認 ${formatNumber(target)} 學分（已含於系選修內）`);
     else if (status === "met") statusParts.push("✓ 已達門檻");
     else if (status === "missing" && missing != null) statusParts.push(`尚缺 ${formatNumber(missing)} ${unit}`);
-    else statusParts.push("目前資料不足或含待確認項目");
+    else if (earned == null && shownEarned != null) statusParts.push(`目前已確定至少 ${formatNumber(shownEarned)} ${unit}（因尚有待確認課程或未讀取抵免表，先顯示「≥」下界）`);
+    else statusParts.push("含待確認項目或未完整同步成績／抵免表，暫顯示「?」；可至「超修與建議」分頁查看原因");
     if (projected != null && projected > (earned ?? 0)) {
       statusParts.push(`含本學期暫選預估 ${formatNumber(projected)} ${unit}`);
     }
     body.append(el("p", "cgu-muted", statusParts.join(" ・ ")));
+
+    if (key === "required" && profile.analysis?.partialTransfers?.length) {
+      for (const pt of profile.analysis.partialTransfers) {
+        body.append(el("p", "cgu-conflict-text", `⚠ 「${pt.course.name}」為以少抵多（${formatNumber(pt.earnedCredits)}/${formatNumber(pt.expectedCredits)} 學分），依抵免規定尚須補足差額 ${formatNumber(pt.shortfall)} 學分。`));
+      }
+    }
+
+    const reqGroups = (result.requiredGroups || profile.analysis?.requiredGroups || []).filter((g) => {
+      if (key === "required") return !g.id.startsWith("hm-") && !g.id.startsWith("med-humanities-g");
+      if (key === "elective") return g.id.startsWith("hm-") || g.id.startsWith("med-humanities-g");
+      return false;
+    });
+    if (reqGroups.length) {
+      const sortedGroups = [...reqGroups].sort((a, b) => Number(a.status === "met") - Number(b.status === "met"));
+      const groupWrap = el("div", "cgu-req-groups");
+      for (const grp of sortedGroups) {
+        const gCard = el("div", "cgu-req-group");
+        const gTop = el("div", "cgu-req-group-top");
+        gTop.append(el("strong", "", grp.label));
+        const gMet = grp.status === "met";
+        const gProj = grp.projected ?? grp.earned ?? 0;
+        const gText = gMet
+          ? `✓ 已達成（${formatNumber(grp.earned)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`
+          : gProj >= grp.target
+            ? `暫選後達成（${formatNumber(gProj)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`
+            : `未達成（${formatNumber(grp.earned)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`;
+        gTop.append(el("span", `cgu-state-pill ${gMet ? "passed" : "progress"}`, gText));
+        gCard.append(gTop);
+        const matchedList = (grp.projectedMatched?.length ? grp.projectedMatched : grp.matched) || [];
+        const optText = grp.options?.length ? `可選：${grp.options.join("／")}` : "";
+        const matchText = matchedList.length ? `已認列：${matchedList.join("、")}` : "尚無認列課程";
+        gCard.append(el("div", "cgu-req-group-opts", [matchText, optText].filter(Boolean).join(" ・ ")));
+        groupWrap.append(gCard);
+      }
+      body.append(groupWrap);
+    }
 
     const appliedKeysByRule = {
       core: ["core_arts_humanities", "core_civic_social"],
@@ -3178,8 +3329,8 @@
         if (entry.course.code) l.append(el("span", "cgu-code-pill", entry.course.code), document.createTextNode(" "));
         l.append(el("strong", "", entry.course.name));
         if (meta) l.append(el("small", "", `（${meta}）`));
-        const stateKind = entry.course.inProgress ? "progress" : entry.course.kind === "transfer" ? "transfer" : "passed";
-        const stateText = entry.course.inProgress ? "修課中" : entry.course.kind === "transfer" ? "抵免" : "已修過";
+        const stateKind = entry.course.inProgress ? "progress" : entry.course.kind === "transfer" || entry.course.kind === "exemption" ? "transfer" : "passed";
+        const stateText = entry.course.inProgress ? "修課中" : entry.course.kind === "exemption" ? "免修" : entry.course.kind === "transfer" ? "抵免" : "已修過";
         l.append(el("span", `cgu-state-pill ${stateKind}`, stateText));
         if (entry.honorsRecognized || entry.course.honorsRecognized) {
           l.append(el("span", "cgu-state-pill transfer", "榮譽學程認列"));
@@ -3201,37 +3352,9 @@
       }
     }
 
-    const reqGroups = (result.requiredGroups || profile.analysis?.requiredGroups || []).filter((g) => {
-      if (key === "required") return !g.id.startsWith("hm-") && !g.id.startsWith("med-humanities-g");
-      if (key === "elective") return g.id.startsWith("hm-") || g.id.startsWith("med-humanities-g");
-      return false;
-    });
-    if (reqGroups.length) {
-      const groupWrap = el("div", "cgu-req-groups");
-      for (const grp of reqGroups) {
-        const gCard = el("div", "cgu-req-group");
-        const gTop = el("div", "cgu-req-group-top");
-        gTop.append(el("strong", "", grp.label));
-        const gMet = grp.status === "met";
-        const gProj = grp.projected ?? grp.earned ?? 0;
-        const gText = gMet
-          ? `✓ 已達成（${formatNumber(grp.earned)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`
-          : gProj >= grp.target
-            ? `暫選後達成（${formatNumber(gProj)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`
-            : `未達成（${formatNumber(grp.earned)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`;
-        gTop.append(el("span", `cgu-state-pill ${gMet ? "passed" : "progress"}`, gText));
-        gCard.append(gTop);
-        const matchedList = (grp.projectedMatched?.length ? grp.projectedMatched : grp.matched) || [];
-        const optText = grp.options?.length ? `可選：${grp.options.join("／")}` : "";
-        const matchText = matchedList.length ? `已認列：${matchedList.join("、")}` : "尚無認列課程";
-        gCard.append(el("div", "cgu-req-group-opts", [matchText, optText].filter(Boolean).join(" ・ ")));
-        groupWrap.append(gCard);
-      }
-      body.append(groupWrap);
-    }
-
     if (key === "required" && profile.analysis?.missingRequired?.length) {
-      const missTitle = el("p", "cgu-conflict-text", `尚未修畢必修（${profile.analysis.missingRequired.length} 門）：`);
+      const incompleteNote = profile.analysis.missingRequiredIncomplete ? "・未偵測抵免表，若有抵免請以實際為準" : "";
+      const missTitle = el("p", "cgu-conflict-text", `尚未修畢必修（${profile.analysis.missingRequired.length} 門${incompleteNote}）：`);
       missTitle.style.marginTop = "8px";
       missTitle.style.fontWeight = "700";
       body.append(missTitle);
@@ -3473,11 +3596,12 @@
       honorsText.append(
         el("strong", "", "我有修讀榮譽學程"),
         el("small", "", hasHonorsRule
-          ? "勾選後將套用榮譽學程通識抵免（英文／核心／多元）與進階專業 3 學分規則。"
-          : "勾選後若該入學年度具備榮譽學程規則將自動套用。"),
+          ? "勾選後套用榮譽通識抵免與進階專業 3 學分規則；若中途退出請取消勾選（已修之英文／核心／多元共構課依手冊仍可抵通識）。"
+          : "勾選後若該入學年度具備榮譽學程規則將自動套用；退出榮譽學程請取消勾選。"),
       );
       honorsLabel.append(honorsBox, honorsText);
       ruleCard.append(honorsLabel);
+      ruleCard.append(el("p", "cgu-muted", "轉系生提醒：一般平轉維持原入學年度，降級轉系依《轉系辦法》請改選轉入班級所屬入學年度。"));
     } else {
       ruleCard.append(el("p", "cgu-muted", "正在載入系所規則資料庫…"));
     }
@@ -3536,7 +3660,12 @@
       el("strong", "", "免責聲明："),
       document.createTextNode("本 GPA 與模擬試算結果為非官方工具依個人成績資料推算，僅供參考；如涉及不及格（被當）、重修、停修、抵免或特殊評分課程，正式成績與 GPA 一律以長庚大學教務處註冊組核發之官方英文成績單為準。"),
     );
-    body.append(sourceLine, disclaimerLine);
+    const ruleLinks = el("div", "cgu-quick-links");
+    ruleLinks.append(
+      externalLink(OFFICIAL_CGU_LINKS.academicRules, "教務處學業成績辦法 ↗", "", "cgu-quick-link"),
+      externalLink(OFFICIAL_CGU_LINKS.charter, "長庚大學學則 ↗", "", "cgu-quick-link"),
+    );
+    body.append(sourceLine, disclaimerLine, ruleLinks);
     footnote.append(body);
     return footnote;
   }
@@ -3555,7 +3684,7 @@
       return card;
     }
 
-    const summary = gpaCalc.evaluate(transcript, state.gpaScale);
+    const summary = gpaCalc.evaluate(transcript, state.gpaScale, state.rules);
     if (summary.needsResync) {
       card.append(head);
       const notice = el("p", "cgu-muted", "已快取的成績尚未包含單科分數，請點擊上方「重新同步」或「重新匯入」以更新並計算 GPA。");
@@ -3607,15 +3736,20 @@
     card.append(grid);
 
     if (summary.failedMissingCredits > 0) {
-      const warn = el("p", "cgu-conflict-text", `偵測到 ${summary.failedMissingCredits} 筆未通過科目因成績表實得學分為 0 而未納入分母，實際官方 GPA 可能略低；建議透過「重新同步」自 API 讀取原修習學分。`);
+      const warn = el("p", "cgu-conflict-text", `偵測到 ${summary.failedMissingCredits} 筆未通過科目無法自動查得原修習學分，未納入 GPA 分母；建議於選課／課程系統執行「自動同步」讀取原修習學分。`);
       warn.style.marginTop = "8px";
       warn.style.fontSize = "12px";
       card.append(warn);
     }
     if (summary.failedWithKnownCredits > 0) {
-      const note = el("p", "cgu-muted", `已計入 ${summary.failedWithKnownCredits} 筆未通過科目之原修習學分。`);
+      const note = el("p", "cgu-muted", `已依《學業成績計算辦法》將 ${summary.failedWithKnownCredits} 筆未通過／0 分科目計入 GPA（績點 0.0；不計入畢業學分）。`);
       note.style.marginTop = "6px";
       card.append(note);
+    }
+    if (summary.terms.some((t) => /-3$/.test(t.term))) {
+      const summerNote = el("p", "cgu-muted", "註：暑修（-3）依校規獨立列出且不混入單學期平均，但會併入上方累計畢業 GPA。");
+      summerNote.style.marginTop = "4px";
+      card.append(summerNote);
     }
 
     const termsDetails = rememberDetails("gpa-terms", `查看各學期 GPA 明細（共 ${summary.terms.length} 學期）`);
@@ -3789,13 +3923,33 @@
     syncStrip.append(syncInfo, syncBtns);
     section.append(syncStrip);
 
+    // Quick inline toggle so freshmen or planners immediately see in-progress/planned courses
+    const curCount = transcript?.currentCourses?.length || 0;
+    const quickCurrent = el("label", "cgu-current-pill");
+    const quickLeft = el("div");
+    quickLeft.append(
+      el("strong", "", `納入${transcript?.currentTerm ? `${transcript.currentTerm} ` : ""}修課中與暫選課程試算`),
+      el("small", "cgu-muted", curCount
+        ? `（已讀入 ${curCount} 門修課中）`
+        : candidates.length ? `（已預排 ${candidates.length} 門）` : "（只計已出分實得時請取消勾選）"),
+    );
+    const quickBox = el("input");
+    quickBox.type = "checkbox";
+    quickBox.checked = state.includeCurrent;
+    quickBox.addEventListener("change", () => {
+      state.includeCurrent = quickBox.checked;
+      refresh();
+    });
+    quickCurrent.append(quickLeft, quickBox);
+    section.append(quickCurrent);
+
     // Prominent alert ONLY when there are unresolved courses
     const unresolved = profile.analysis?.unresolved || [];
     if (unresolved.length) {
       const banner = el("div", "cgu-alert-banner");
       const head = el("div", "cgu-alert-head");
-      head.append(el("strong", "", `⚠ 有 ${unresolved.length} 筆課程待確認（可能影響學分計算）`));
-      const fixBtn = button("查看並修正", "", () => {
+      head.append(el("strong", "", `⚠ 有 ${unresolved.length} 筆課程待確認（受影響類別將先顯示 ≥ 或 ?）`));
+      const fixBtn = button("查看原因", "", () => {
         state.gradSubTab = "details";
         refresh();
       });
@@ -3806,9 +3960,44 @@
       section.append(banner);
     }
 
-    if (profile.departmentId && profile.entryYear) {
-      if (!result.program || result.program.coverage === "missing") {
-        const message = getPrograms().length > 1 ? "請選擇修業組別以套用門檻。" : "此系所與入學年度的規則資料待補。";
+    const entryYearNum = Number(profile.entryYear);
+    if (profile.departmentId && profile.entryYear && entryYearNum > 0 && entryYearNum < 112) {
+      const gpaCard = renderGpaCard();
+      if (gpaCard) section.append(gpaCard);
+      const legacyCard = el("div", "cgu-card");
+      legacyCard.append(
+        el("h3", "", `${profile.entryYear} 級（舊制）查詢說明`),
+        el("p", "cgu-muted", `目前系統僅完整收錄 112–115 級入學簡章；${profile.entryYear} 級同學可參考上方自動計算的 GPA，必選修與畢業門檻請直接開啟下方本系官網簡章人工核對。`),
+      );
+      section.append(legacyCard, renderOfficialLinksCard(profile, result));
+    } else if (profile.departmentId && profile.entryYear) {
+      const multiProgs = getPrograms();
+      const needsProg = multiProgs.length > 1 && !profile.programName;
+      const needsChemTrack = result.specializationDetails?.trackRequired && !profile.trackName;
+      if (needsProg || needsChemTrack) {
+        const trackBanner = el("div", "cgu-track-banner");
+        trackBanner.append(
+          el("strong", "", needsProg ? "請先選擇您的修業組別／學制" : "請先選擇您的專業選修組別"),
+          el("p", "cgu-muted", "選定組別後，系統才能正確套用該組的必選修與領域門檻："),
+        );
+        const btnRow = el("div", "cgu-quick-links");
+        if (needsProg) {
+          for (const prog of multiProgs) {
+            btnRow.append(button(prog.programName, "", () => changeCohort("programName", prog.programName)));
+          }
+        } else {
+          for (const tr of ["化學工程組", "材料工程組"]) {
+            btnRow.append(button(tr, "", () => {
+              const record = profileData.records[profileKey()] ??= { completed: {}, confirmations: {} };
+              record.trackName = tr;
+              refresh();
+            }));
+          }
+        }
+        trackBanner.append(btnRow);
+        section.append(trackBanner);
+      } else if (!result.program || result.program.coverage === "missing") {
+        const message = multiProgs.length > 1 ? "請選擇修業組別以套用門檻。" : "此系所與入學年度的規則資料待補，請參考下方官方簡章連結。";
         section.append(el("p", "cgu-muted", message));
       }
 
@@ -3926,6 +4115,7 @@
         if (eligibleCandidates.length !== candidates.length) {
           section.append(el("p", "cgu-muted", "排除衝堂後，才會把相關課程計入學分試算。"));
         }
+        section.append(renderOfficialLinksCard(profile, result));
       } else if (state.gradSubTab === "gates") {
         const manual = renderManual(manualRulesList);
         if (manual) {
@@ -3952,8 +4142,9 @@
           reqCard.append(required);
           section.append(reqCard);
         }
+        section.append(renderOfficialLinksCard(profile, result));
       } else {
-        // "超修與建議" sub-tab (no duplicate sync controls; focused on overflow, unresolved, recommendations)
+        // "超修與建議" sub-tab (no duplicate sync controls; focused on overflow, unresolved, excluded summary, recommendations)
         const analysis = profile.analysis;
         if (unresolved.length) {
           const unresolvedCard = el("div", "cgu-card");
@@ -3969,7 +4160,7 @@
             const label = [item.term, item.courseCode, item.name].filter(Boolean).join(" ");
             list.append(el("li", "", [label, item.message].filter(Boolean).join(" · ")));
           }
-          unresolvedCard.append(list);
+          unresolvedCard.append(list, renderOfficialLinksRow(profile, result));
           section.append(unresolvedCard);
         }
 
@@ -3977,15 +4168,35 @@
         overflowCard.append(el("h3", "", `超修未計入畢業學分（${overflowList.length} 門）`));
         if (overflowList.length) {
           const list = el("ul", "cgu-list");
-          for (const { course, credits } of overflowList) {
+          for (const { course, credits, reason } of overflowList) {
             const termText = course.term ? `（${course.term}）` : "";
-            list.append(el("li", "", `${course.name}${termText} ・${formatNumber(credits)} 學分`));
+            const li = el("li", "", `${course.name}${termText} ・${formatNumber(credits)} 學分`);
+            if (reason) li.append(el("div", "cgu-muted", reason));
+            list.append(li);
           }
           overflowCard.append(list);
         } else {
           overflowCard.append(el("p", "cgu-muted", "目前沒有超出上限未計入的課程。"));
         }
         section.append(overflowCard);
+
+        const excludedList = analysis?.excluded || [];
+        if (excludedList.length) {
+          const countBy = { not_earned: 0, repeat_counted_once: 0, non_graduation_elective: 0 };
+          for (const ex of excludedList) {
+            if (countBy[ex.code] != null) countBy[ex.code] += 1;
+          }
+          const excludedCard = el("div", "cgu-card");
+          excludedCard.append(el("h3", "", `未列入畢業學分之紀錄摘要（共 ${excludedList.length} 筆）`));
+          const exParts = [];
+          if (countBy.not_earned) exParts.push(`不及格／停修（${countBy.not_earned} 筆）：不計畢業學分，但數值成績仍計入 GPA`);
+          if (countBy.repeat_counted_once) exParts.push(`重複修課／抵免（${countBy.repeat_counted_once} 筆）：依《選課實施辦法》僅採計 1 次畢業學分`);
+          if (countBy.non_graduation_elective) exParts.push(`不計學分選修／體育／軍訓／深耕學園（${countBy.non_graduation_elective} 筆）：依校規不列入最低畢業學分`);
+          const list = el("ul", "cgu-list");
+          for (const txt of exParts) list.append(el("li", "", txt));
+          excludedCard.append(list);
+          section.append(excludedCard);
+        }
 
         const rec = renderRecommendations(result);
         if (rec) {

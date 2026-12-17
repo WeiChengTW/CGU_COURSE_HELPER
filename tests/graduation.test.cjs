@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { analyzeTranscript, assessCandidate, evaluate } = require('../lib/graduation.js');
 
 const rules = {
@@ -1396,4 +1398,123 @@ test('Wave 6: EL 115 domain+EE electives, EE 112-114 lab, ME 115 & ID 115 choice
   });
   const el114NoLabEval = evaluate(bundled, { ...el114, ...el114NoLab, analysis: el114NoLab }, [], '117-2');
   assert.equal(el114NoLabEval.manual.find((m) => m.key === 'lab_elective_minimum').status, 'missing');
+});
+
+test('Wave 8: fixes A1-A9 audit findings and preserves official department links', () => {
+  const bundled = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'rules.json'), 'utf8'));
+  assert.equal(bundled.departments.length, 23);
+  assert.equal(bundled.departments.filter((d) => /^https?:\/\//.test(d.officialUrl || '')).length, 23);
+
+  // A1 + C1: exited honors student retains GE substitution for 英文專修/批判性思考/青年領袖論壇, and >6cr 英文專修 does not spill into free
+  const exitedPt = { departmentId: 16, entryYear: 114, programName: '大學部', honors: false, completed: {}, confirmations: {} };
+  const exitedRes = analyzeTranscript(bundled, exitedPt, {
+    rows: [
+      { code: 'HN0003', name: '英文專修學習', term: '113-1', credits: 6, departmentName: '榮譽學程', passed: true },
+      { code: 'HN0004', name: '英文專修學習', term: '113-2', credits: 4, departmentName: '榮譽學程', passed: true },
+      { code: 'HN0001', name: '批判性思考：品德與幸福', term: '113-1', credits: 3, departmentName: '榮譽學程', passed: true },
+      { code: 'HN0002', name: '青年領袖論壇', term: '113-2', credits: 2, departmentName: '榮譽學程', passed: true },
+    ],
+    complete: true,
+  });
+  assert.equal(exitedRes.completed.english, 6);
+  assert.equal(exitedRes.completed.free, 0);
+  assert.equal(exitedRes.completed.multi_substitution, 2);
+  assert.equal(exitedRes.completed.core_arts_humanities + exitedRes.completed.core_civic_social, 3);
+  assert.equal(exitedRes.overflowCredits[0].credits, 4);
+
+  // A2: planned / inProgress honors courses count in evaluate() and assessCandidate()
+  const activeCsie = { departmentId: 4, entryYear: 114, programName: '大學部', honors: true, completed: {}, confirmations: {} };
+  const honorsBase = analyzeTranscript(bundled, activeCsie, { rows: [], complete: true });
+  const honorsCandidates = [
+    { code: 'HN0001', name: '批判性思考：品德與幸福', term: '115-1', credits: 3, departmentName: '榮譽學程', inProgress: true },
+    { code: 'HN0002', name: '青年領袖論壇', term: '115-1', credits: 2, departmentName: '榮譽學程', planned: true },
+    { code: 'HN0003', name: '英文專修學習', term: '115-1', credits: 1, departmentName: '榮譽學程', planned: true },
+    { code: 'HN2003', name: '自然語言處理', term: '115-1', credits: 3, departmentName: '榮譽學程', planned: true },
+  ];
+  const honorsEval = evaluate(bundled, { ...activeCsie, completed: honorsBase.completed, completedCourses: honorsBase.completedCourses, analysis: honorsBase }, honorsCandidates, '115-1');
+  assert.equal(honorsEval.projected.english, 1);
+  assert.equal(honorsEval.projected.multi_substitution, 2);
+  assert.equal(honorsEval.projected.core_arts_humanities + honorsEval.projected.core_civic_social, 3);
+  assert.equal(honorsEval.projected.honors_advanced, 3);
+  assert.equal(honorsEval.projected.total, 9);
+  assert.equal(assessCandidate(bundled, { ...activeCsie, completed: honorsBase.completed, completedCourses: honorsBase.completedCourses }, honorsCandidates[0], '115-1').status, 'recommended');
+  assert.equal(assessCandidate(bundled, { ...activeCsie, completed: honorsBase.completed, completedCourses: honorsBase.completedCourses }, honorsCandidates[3], '115-1').status, 'recommended');
+
+  // A4: cross-code same-name same-provider passed courses deduplicate (IM1001 + IM1099 = 3cr)
+  const im114 = { departmentId: 11, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const dupRes = analyzeTranscript(bundled, im114, {
+    rows: [
+      { code: 'IM1001', name: '計算機概論', term: '114-1', credits: 3, departmentName: '資訊管理學系', passed: true },
+      { code: 'IM1099', name: '計算機概論', term: '114-2', credits: 3, departmentName: '資訊管理學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.equal(dupRes.completed.required, 3);
+  assert.equal(dupRes.excluded.some((e) => e.code === 'repeat_counted_once'), true);
+
+  // A5: GE-center PE / military elective excluded cleanly instead of course_not_found
+  const cs114 = { departmentId: 4, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const peMilRes = analyzeTranscript(bundled, cs114, {
+    rows: [
+      { code: 'GE9001', name: '體育選修-網球', term: '114-1', credits: 1, departmentName: '通識中心', passed: true },
+      { code: 'GE9002', name: '全民國防教育軍事訓練', term: '114-2', credits: 2, departmentName: '通識教育中心', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(peMilRes.unresolved, []);
+  assert.equal(peMilRes.excluded.filter((e) => e.code === 'non_graduation_elective').length, 2);
+
+  // A6 + A8 + A9 + B1 + B3 + C5:
+  // - Partial transfer (2/3 required) flags shortfall warning
+  // - equivalentTo inherits outer row.term + 免修 auto-fills GE english credits
+  // - approvalTextOnly (4->3) clamps to 3cr cleanly
+  // - 管理學院 provider on MC1016 resolves as IM required + triggers AI 1cr waiver
+  // - complete=false without #tab1 preserves missingRequired
+  const imCombo = analyzeTranscript(bundled, im114, {
+    rows: [
+      { code: 'MC1016', name: '人工智慧語言與產業應用', term: '114-1', credits: 3, departmentName: '管理學院', passed: true },
+      { code: 'TR1001', name: '他校初級會計', term: '114-1', credits: 2, recognizedCredits: 2, kind: 'transfer', passed: true, recognized: true, equivalentTo: { name: '會計學(1)', departmentName: '資訊管理學系' } },
+      { code: 'TR1002', name: '他校微積分(4cr)', term: '114-1', credits: 4, approvalTextOnly: true, kind: 'transfer', passed: true, recognized: true, equivalentTo: { name: '微積分', departmentName: '資訊管理學系' } },
+      { code: 'GE1001', name: '基礎英文(A)', term: '114-1', credits: 0, kind: 'exemption', passed: true, recognized: true },
+    ],
+    complete: false,
+  });
+  assert.deepEqual(imCombo.unresolved, []);
+  assert.equal(imCombo.completedLowerBounds.required, 8);
+  assert.equal(imCombo.completedLowerBounds.multi_computing, 1);
+  assert.equal(imCombo.completedLowerBounds.english, 2);
+  assert.equal(imCombo.partialTransfers.length, 1);
+  assert.equal(imCombo.partialTransfers[0].shortfall, 1);
+  assert.equal(imCombo.missingRequiredIncomplete, true);
+  assert.ok(imCombo.missingRequired.length > 0);
+  const imEval = evaluate(bundled, { ...im114, completed: imCombo.completed, completedCourses: imCombo.completedCourses, analysis: imCombo }, [], '114-2');
+  assert.ok(imEval.warnings.some((w) => w.includes('補足差額 1 學分')));
+
+  // C2 + C6 + C7: cross-college honors advanced overflow warning, external same-name required course reminder, 116+ cross-year GE clarity
+  const c67 = analyzeTranscript(bundled, cs114, {
+    rows: [
+      { code: 'EE1001', name: '微積分(1)', term: '114-1', credits: 3, departmentName: '電機工程學系', passed: true },
+      { code: 'GE9999', name: '臺灣史', term: '116-1', credits: 3, departmentName: '通識中心', passed: true },
+    ],
+    complete: true,
+  });
+  assert.equal(c67.completedLowerBounds.external_elective, 3);
+  assert.match(c67.unresolved[0].message, /跨年度更換所屬領域/);
+  const c67Eval = evaluate(bundled, { ...cs114, completed: c67.completed, completedCourses: c67.completedCourses, analysis: c67 }, [], '114-2');
+  assert.ok(c67Eval.warnings.some((w) => w.includes('微積分(1)') && w.includes('選課實施辦法')));
+
+  const c2Csie = { departmentId: 4, entryYear: 114, programName: '大學部', honors: true, completed: {}, confirmations: {} };
+  const c2Res = analyzeTranscript(bundled, c2Csie, {
+    rows: [
+      { code: 'EE2001', name: '電路學(一)', term: '114-1', credits: 3, departmentName: '電機工程學系', passed: true },
+      { code: 'EE2002', name: '電子學(一)', term: '114-1', credits: 3, departmentName: '電機工程學系', passed: true },
+      { code: 'EE2003', name: '電磁學(一)', term: '114-2', credits: 3, departmentName: '電機工程學系', passed: true },
+      { code: 'HN2003', name: '自然語言處理', term: '114-2', credits: 3, departmentName: '榮譽學程', passed: true },
+    ],
+    complete: true,
+  });
+  assert.equal(c2Res.completed.honors_advanced, 3);
+  assert.equal(c2Res.overflowCredits.some((o) => o.course.name === '自然語言處理'), true);
+  const c2Eval = evaluate(bundled, { ...c2Csie, completed: c2Res.completed, completedCourses: c2Res.completedCourses, analysis: c2Res }, [], '115-1');
+  assert.ok(c2Eval.warnings.some((w) => w.includes('跨院榮譽進階課程已達榮譽修課門檻')));
 });
