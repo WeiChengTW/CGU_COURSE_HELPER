@@ -1282,3 +1282,118 @@ test('Wave 5 B: BME choice/domains, Biomed studyProgramProgress, Med duplicates/
   const imEval = evaluate(bundled, { ...im114, ...imRes, analysis: imRes }, [], '116-2');
   assert.ok(imEval.warnings.some((w) => w.includes('台塑企業實習')));
 });
+
+test('Wave 6: EL 115 domain+EE electives, EE 112-114 lab, ME 115 & ID 115 choices, TCM Y6 & MedSci humanities', () => {
+  const bundled = require('../data/rules.json');
+
+  // 1. 電子(5) 115: 必修69/選修35/總129 + 四領域選二各9學分 + 電機系「計算機組織」「資料結構」認列系內領域選修
+  const el115 = { departmentId: 5, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const elRes = analyzeTranscript(bundled, el115, {
+    rows: [
+      { code: 'EN2001', name: '訊號與系統', term: '116-2', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3001', name: '通訊原理', term: '117-1', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3002', name: '數位通訊', term: '117-2', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3003', name: '數位系統設計', term: '116-1', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3004', name: '數位系統設計實驗', term: '116-2', credits: 1, departmentName: '電子工程學系', passed: true },
+      { code: 'EE2001', name: '計算機組織', term: '116-2', credits: 3, departmentName: '電機工程學系', passed: true },
+      { code: 'EE2002', name: '資料結構', term: '116-1', credits: 3, departmentName: '電機工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(elRes.unresolved, []);
+  assert.equal(elRes.program.requirements.total, 129);
+  assert.equal(elRes.program.requirements.required, 69);
+  assert.equal(elRes.program.requirements.elective, 35);
+  assert.equal(elRes.completed.department_elective, 19);
+  assert.equal(elRes.completed.external_elective, 0);
+  assert.equal(elRes.specialization.gate.status, 'met');
+
+  // 2. 電機(6) 113: lab_elective_minimum 全年度皆自動判定
+  const ee113 = { departmentId: 6, entryYear: 113, programName: '大學部', completed: {}, confirmations: {} };
+  const eeRes = analyzeTranscript(bundled, ee113, {
+    rows: [
+      { code: 'EE3001', name: 'FPGA系統設計實驗+', term: '114-1', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3002', name: 'IC設計實驗+', term: '114-2', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3003', name: '控制工程實驗+', term: '114-2', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3004', name: '專題研究(1)', term: '115-1', credits: 1, departmentName: '電機工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  const eeEval = evaluate(bundled, { ...ee113, ...eeRes, analysis: eeRes }, [], '115-2');
+  assert.equal(eeEval.manual.find((m) => m.key === 'lab_elective_minimum').status, 'met');
+
+  // 3. 工設(9) 115: id-junior-1/2 全年度適用
+  const id115 = { departmentId: 9, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const idRes = analyzeTranscript(bundled, id115, {
+    rows: [
+      { code: 'ID3001', name: '跨領域創新設計', term: '117-1', credits: 5, departmentName: '工業設計學系', passed: true },
+      { code: 'ID3002', name: '醫療設計', term: '117-2', credits: 5, departmentName: '工業設計學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(idRes.unresolved, []);
+  assert.equal(idRes.requiredGroups.find((g) => g.id === 'id-junior-1').status, 'met');
+  assert.equal(idRes.requiredGroups.find((g) => g.id === 'id-junior-2').status, 'met');
+
+  // 4. 中醫(13) 115 單主修: 大六必選 4 學分 + 醫學人文選修 2 學分
+  const tcm115 = { departmentId: 13, entryYear: 115, programName: '單主修', completed: {}, confirmations: {} };
+  const tcmRes = analyzeTranscript(bundled, tcm115, {
+    rows: [
+      { code: 'TM6001', name: '家庭醫學科實習', term: '120-1', credits: 2, departmentName: '中醫學系', passed: true },
+      { code: 'TM6002', name: '復健科實習', term: '120-2', credits: 2, departmentName: '中醫學系', passed: true },
+      { code: 'MD2001', name: '生命倫理學', term: '116-1', credits: 2, departmentName: '醫學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(tcmRes.unresolved, []);
+  assert.equal(tcmRes.requiredGroups.find((g) => g.id === 'med-y6-elective').target, 4);
+  assert.equal(tcmRes.requiredGroups.find((g) => g.id === 'med-y6-elective').status, 'met');
+  assert.equal(tcmRes.requiredGroups.find((g) => g.id === 'tcm-med-humanities').status, 'met');
+
+  // 5. 醫科學程(22) 115: 醫學人文三群組皆啟用
+  const ms115 = { departmentId: 22, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const msRes = analyzeTranscript(bundled, ms115, {
+    rows: [
+      { code: 'MS2001', name: '醫學與哲學', term: '116-1', credits: 2, departmentName: '醫學科學學士學位學程', passed: true },
+      { code: 'MS2002', name: '生命倫理學', term: '116-2', credits: 2, departmentName: '醫學系', passed: true },
+      { code: 'MS2003', name: '性別與醫療', term: '117-1', credits: 2, departmentName: '醫學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(msRes.unresolved, []);
+  assert.equal(msRes.requiredGroups.find((g) => g.id === 'med-humanities-g1').status, 'met');
+  assert.equal(msRes.requiredGroups.find((g) => g.id === 'med-humanities-g2').status, 'met');
+
+  // 6. 電子(5) 114: 必修69/選修35/總129 + 四領域2x9 + 選修實驗課 met / missing
+  const el114 = { departmentId: 5, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const el114Met = analyzeTranscript(bundled, el114, {
+    rows: [
+      { code: 'EN2001', name: '訊號與系統', term: '115-2', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3001', name: '通訊原理', term: '116-1', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN4001', name: '微波積體電路設計', term: '117-1', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN2002', name: '數位系統設計', term: '115-1', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3004', name: '數位系統設計實驗', term: '115-2', credits: 1, departmentName: '電子工程學系', passed: true },
+      { code: 'EE2001', name: '計算機組織', term: '115-2', credits: 3, departmentName: '電機工程學系', passed: true },
+      { code: 'EE2002', name: '資料結構', term: '115-1', credits: 3, departmentName: '電機工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(el114Met.unresolved, []);
+  assert.equal(el114Met.program.requirements.total, 129);
+  assert.equal(el114Met.program.requirements.required, 69);
+  assert.equal(el114Met.program.requirements.elective, 35);
+  assert.equal(el114Met.specialization.gate.status, 'met');
+  const el114MetEval = evaluate(bundled, { ...el114, ...el114Met, analysis: el114Met }, [], '117-2');
+  assert.equal(el114MetEval.manual.find((m) => m.key === 'lab_elective_minimum').status, 'met');
+
+  const el114NoLab = analyzeTranscript(bundled, el114, {
+    rows: [
+      { code: 'EN2001', name: '訊號與系統', term: '115-2', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN3001', name: '通訊原理', term: '116-1', credits: 3, departmentName: '電子工程學系', passed: true },
+      { code: 'EN4001', name: '微波積體電路設計', term: '117-1', credits: 3, departmentName: '電子工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  const el114NoLabEval = evaluate(bundled, { ...el114, ...el114NoLab, analysis: el114NoLab }, [], '117-2');
+  assert.equal(el114NoLabEval.manual.find((m) => m.key === 'lab_elective_minimum').status, 'missing');
+});
