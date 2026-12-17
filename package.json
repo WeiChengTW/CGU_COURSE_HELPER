@@ -1,6 +1,6 @@
 {
   "name": "cgu-course-helper-mv3",
-  "version": "1.4.9",
+  "version": "1.5.0",
   "private": true,
   "type": "commonjs",
   "scripts": {

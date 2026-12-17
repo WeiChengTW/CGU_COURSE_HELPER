@@ -38,6 +38,7 @@
   const schedule = globalThis.CGUCourseSchedule;
   const graduation = globalThis.CGUGraduation;
   const transcriptReader = globalThis.CGUTranscript;
+  const gpaCalc = globalThis.CGUGpa;
   const sqliteRules = globalThis.CGUSqliteRules;
   const profileDetect = globalThis.CGUProfileDetect;
 
@@ -84,6 +85,9 @@
     },
     theme: "system",
     includeCurrent: false,
+    gpaScale: "cgu4",
+    gpaSimCredits: null,
+    gpaSimScore: "85",
   };
 
   function normalize(value) {
@@ -206,6 +210,7 @@
       open: state.open,
       theme: state.theme,
       includeCurrent: state.includeCurrent,
+      gpaScale: state.gpaScale,
       setupDone: state.setupDone,
       exportOpts: state.exportOpts,
     };
@@ -249,6 +254,7 @@
       state.open = saved.open !== false;
       state.theme = saved.theme === "light" || saved.theme === "dark" ? saved.theme : "system";
       state.includeCurrent = saved.includeCurrent === true;
+      state.gpaScale = saved.gpaScale === "tw43" ? "tw43" : "cgu4";
       if (saved.exportOpts && typeof saved.exportOpts === "object") {
         state.exportOpts = { ...state.exportOpts, ...saved.exportOpts };
       }
@@ -650,6 +656,23 @@
       #cgu-overlay-panel .cgu-transcript { display: grid; gap: 6px; }
       #cgu-overlay-panel input[readonly] { background: var(--cgu-surface-soft); }
       #cgu-overlay-panel .cgu-source-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-gpa-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-gpa-switch { display: inline-grid; grid-template-columns: repeat(2, auto); gap: 3px; padding: 3px; border-radius: 9px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-gpa-switch-btn { padding: 3px 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--cgu-muted); font-size: 11.5px; font-weight: 700; }
+      #cgu-overlay-panel .cgu-gpa-switch-btn[aria-pressed="true"],
+      #cgu-overlay-panel .cgu-gpa-switch-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--cgu-primary-btn-bg); border-color: var(--cgu-primary-btn-bg); color: #ffffff; }
+      #cgu-overlay-panel .cgu-gpa-terms { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+      #cgu-overlay-panel .cgu-gpa-term { margin-top: 0; border: 1px solid var(--cgu-border); border-radius: 10px; background: var(--cgu-surface-soft); padding: 6px 10px; }
+      #cgu-overlay-panel .cgu-gpa-term > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--cgu-ink); list-style: none; padding: 2px 0; }
+      #cgu-overlay-panel .cgu-gpa-term > summary::-webkit-details-marker { display: none; }
+      #cgu-overlay-panel .cgu-gpa-term-meta { font-size: 11.5px; color: var(--cgu-muted); font-weight: 600; text-align: right; }
+      #cgu-overlay-panel .cgu-gpa-course-right { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; }
+      #cgu-overlay-panel .cgu-gpa-low { display: inline-block; padding: 1px 6px; border-radius: 999px; background: var(--cgu-tab-bg); border: 1px solid var(--cgu-tab-border); color: var(--cgu-tab-ink); font-size: 11px; font-weight: 700; }
+      #cgu-overlay-panel .cgu-gpa-sim-result { margin-top: 8px; padding: 9px 11px; border-radius: 9px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); font-size: 12.5px; color: var(--cgu-ink); line-height: 1.5; }
+      #cgu-overlay-panel .cgu-gpa-footnote { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--cgu-border); font-size: 11.5px; line-height: 1.55; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-gpa-footnote > summary { font-size: 12px; color: var(--cgu-muted); font-weight: 600; }
+      #cgu-overlay-panel .cgu-gpa-footnote > summary:hover { color: var(--cgu-primary); }
+      #cgu-overlay-panel .cgu-gpa-footnote-body { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
       .cgu-overlay-actions { white-space: nowrap; }
       .cgu-overlay-actions > * {
         display: inline-block; margin-right: 4px; padding: 4px 10px; border: 1px solid #d1bfa3; border-radius: 7px;
@@ -3098,6 +3121,190 @@
     return section;
   }
 
+  function renderGpaFootnote() {
+    const footnote = rememberDetails("gpa-footnote", "計算規則出處與免責聲明");
+    footnote.className = "cgu-gpa-footnote";
+    const body = el("div", "cgu-gpa-footnote-body");
+    const sourceLine = el("p", "");
+    sourceLine.append(
+      el("strong", "", "計算規則出處："),
+      document.createTextNode("長庚 4.0 制依長庚大學《長庚大學學則》、《長庚大學學生學業成績計算辦法》（規章編號 0600008）及校方英文成績單慣例，採傳統 80/70/60 級距（80–100 = 4.0、70–79 = 3.0、60–69 = 2.0、50–59 = 1.0、0–49 = 0.0）學分加權平均計算；4.3 制僅供跨校／留學對照參考。"),
+    );
+    const disclaimerLine = el("p", "");
+    disclaimerLine.append(
+      el("strong", "", "免責聲明："),
+      document.createTextNode("本 GPA 與模擬試算結果為非官方工具依個人成績資料推算，僅供參考；如涉及不及格（被當）、重修、停修、抵免或特殊評分課程，正式成績與 GPA 一律以長庚大學教務處註冊組核發之官方英文成績單為準。"),
+    );
+    body.append(sourceLine, disclaimerLine);
+    footnote.append(body);
+    return footnote;
+  }
+
+  function renderGpaCard() {
+    if (!gpaCalc) return null;
+    const card = el("div", "cgu-card cgu-gpa-card");
+    const head = el("div", "cgu-gpa-head");
+    head.append(el("h3", "", "學業成績與 GPA"));
+
+    if (!transcript) {
+      card.append(head);
+      const hint = el("p", "cgu-muted", "尚未同步歷年成績，點擊上方按鈕同步後即可自動計算長庚 4.0 制 GPA 與各學期趨勢。");
+      hint.style.marginTop = "6px";
+      card.append(hint, renderGpaFootnote());
+      return card;
+    }
+
+    const summary = gpaCalc.evaluate(transcript, state.gpaScale);
+    if (summary.needsResync) {
+      card.append(head);
+      const notice = el("p", "cgu-muted", "已快取的成績尚未包含單科分數，請點擊上方「重新同步」或「重新匯入」以更新並計算 GPA。");
+      notice.style.marginTop = "6px";
+      card.append(notice, renderGpaFootnote());
+      return card;
+    }
+    if (summary.totalCredits === 0) {
+      card.append(head);
+      const notice = el("p", "cgu-muted", "目前成績單中尚無可計算 GPA 的數值分數與學分課程。");
+      notice.style.marginTop = "6px";
+      card.append(notice, renderGpaFootnote());
+      return card;
+    }
+
+    const switcher = el("div", "cgu-gpa-switch");
+    switcher.setAttribute("role", "group");
+    switcher.setAttribute("aria-label", "GPA 計算量表");
+    for (const scaleId of ["cgu4", "tw43"]) {
+      const scale = gpaCalc.SCALES[scaleId];
+      const btn = button(scale.label, "cgu-gpa-switch-btn", () => {
+        if (state.gpaScale === scaleId) return;
+        state.gpaScale = scaleId;
+        refresh();
+      });
+      btn.setAttribute("aria-pressed", String(state.gpaScale === scaleId));
+      switcher.append(btn);
+    }
+    head.append(switcher);
+    card.append(head);
+
+    const grid = el("div", "cgu-stat-grid");
+    const makeStat = (label, value, sub) => {
+      const box = el("div", "cgu-stat-box");
+      box.append(el("small", "", label), el("strong", "", value));
+      if (sub) {
+        const subEl = el("small", "", sub);
+        subEl.style.marginTop = "3px";
+        subEl.style.marginBottom = "0";
+        box.append(subEl);
+      }
+      return box;
+    };
+    grid.append(
+      makeStat("累計 GPA", summary.gpa.toFixed(2), `/ ${summary.scale.max.toFixed(1)}`),
+      makeStat("百分加權均分", summary.averageScore.toFixed(2), ""),
+      makeStat("採計學分", formatNumber(summary.totalCredits), `共 ${summary.courseCount} 門`),
+    );
+    card.append(grid);
+
+    if (summary.failedMissingCredits > 0) {
+      const warn = el("p", "cgu-conflict-text", `偵測到 ${summary.failedMissingCredits} 筆未通過科目因成績表實得學分為 0 而未納入分母，實際官方 GPA 可能略低；建議透過「重新同步」自 API 讀取原修習學分。`);
+      warn.style.marginTop = "8px";
+      warn.style.fontSize = "12px";
+      card.append(warn);
+    }
+    if (summary.failedWithKnownCredits > 0) {
+      const note = el("p", "cgu-muted", `已計入 ${summary.failedWithKnownCredits} 筆未通過科目之原修習學分。`);
+      note.style.marginTop = "6px";
+      card.append(note);
+    }
+
+    const termsDetails = rememberDetails("gpa-terms", `查看各學期 GPA 明細（共 ${summary.terms.length} 學期）`);
+    const termsWrap = el("div", "cgu-gpa-terms");
+    for (const term of summary.terms) {
+      const termDetails = rememberDetails(`gpa-term-${term.term}`, term.term);
+      termDetails.className = "cgu-gpa-term";
+      const termSummary = termDetails.firstElementChild;
+      if (termSummary) {
+        termSummary.replaceChildren(
+          el("strong", "", `${term.term}（${formatNumber(term.credits)} 學分）`),
+          el("span", "cgu-gpa-term-meta", `學期 ${term.termGpa.toFixed(2)} · 累計 ${term.cumulativeGpa.toFixed(2)} · 均分 ${term.averageScore.toFixed(1)}`),
+        );
+      }
+      for (const course of term.courses) {
+        const row = el("div", "cgu-cat-row");
+        const left = el("div", "");
+        left.append(
+          el("span", "cgu-code-pill", course.code),
+          document.createTextNode(` ${course.name} `),
+          el("span", "cgu-muted", `(${formatNumber(course.credits)} 學分)`),
+        );
+        const right = el("div", "cgu-gpa-course-right");
+        right.append(el("span", "", `${course.score} 分`));
+        const gpBadge = el("span", course.belowTop ? "cgu-gpa-low" : "cgu-state-pill passed", `${course.letter} ${course.gp.toFixed(1)}`);
+        if (!course.belowTop) gpBadge.style.marginLeft = "0";
+        right.append(gpBadge);
+        row.append(left, right);
+        termDetails.append(row);
+      }
+      termsWrap.append(termDetails);
+    }
+    termsDetails.append(termsWrap);
+    card.append(termsDetails);
+
+    const simDetails = rememberDetails("gpa-sim", "GPA 模擬試算");
+    if (state.gpaSimCredits === null) {
+      const currentCredits = (transcript.currentCourses || []).reduce((sum, c) => sum + (Number(c.credits) > 0 ? Number(c.credits) : 0), 0);
+      state.gpaSimCredits = String(currentCredits > 0 ? currentCredits : 15);
+    }
+    const fields = el("div", "cgu-fields");
+    const creditLabel = el("label", "", "預計新增學分");
+    const creditInput = el("input");
+    creditInput.type = "number";
+    creditInput.min = "0";
+    creditInput.max = "60";
+    creditInput.step = "0.5";
+    creditInput.value = state.gpaSimCredits;
+    creditLabel.append(creditInput);
+
+    const scoreLabel = el("label", "", "預估平均分數");
+    const scoreInput = el("input");
+    scoreInput.type = "number";
+    scoreInput.min = "0";
+    scoreInput.max = "100";
+    scoreInput.step = "1";
+    scoreInput.value = state.gpaSimScore;
+    scoreLabel.append(scoreInput);
+    fields.append(creditLabel, scoreLabel);
+
+    const simResult = el("div", "cgu-gpa-sim-result");
+    const updateSimResult = () => {
+      const addedCredits = Number(creditInput.value);
+      const expectedScore = Number(scoreInput.value);
+      const sim = creditInput.value.trim() !== "" && scoreInput.value.trim() !== ""
+        ? gpaCalc.simulate(summary, addedCredits, expectedScore, state.gpaScale)
+        : null;
+      if (!sim) {
+        simResult.textContent = "請輸入大於 0 的學分數與 0–100 的預估分數以試算。";
+        return;
+      }
+      const sign = sim.delta >= 0 ? "+" : "";
+      simResult.textContent = `預估等第 ${sim.addedLetter}（GP ${sim.addedGp.toFixed(1)}）→ 模擬累計 GPA ${sim.gpa.toFixed(2)}（${sign}${sim.delta.toFixed(2)}，總計 ${formatNumber(sim.totalCredits)} 學分）`;
+    };
+    creditInput.addEventListener("input", () => {
+      state.gpaSimCredits = creditInput.value;
+      updateSimResult();
+    });
+    scoreInput.addEventListener("input", () => {
+      state.gpaSimScore = scoreInput.value;
+      updateSimResult();
+    });
+    updateSimResult();
+    simDetails.append(fields, simResult);
+    card.append(simDetails);
+
+    card.append(renderGpaFootnote());
+    return card;
+  }
+
   function renderGraduation(candidates) {
     const section = el("section");
     const profile = currentProfile();
@@ -3232,6 +3439,8 @@
       section.append(subTabs);
 
       if (state.gradSubTab === "overview") {
+        const gpaCard = renderGpaCard();
+        if (gpaCard) section.append(gpaCard);
         // William-style simplified "各類學分" card (exact buckets + multi-domain footer)
         const catCard = el("div", "cgu-card");
         catCard.append(el("h3", "", "各類學分"), el("p", "cgu-muted", "點類別可展開計算明細。"));
@@ -3372,6 +3581,9 @@
           section.append(manageRow);
         }
       }
+    } else if (transcript) {
+      const gpaCard = renderGpaCard();
+      if (gpaCard) section.append(gpaCard);
     }
 
     const source = state.rules.source;

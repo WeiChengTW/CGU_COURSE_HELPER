@@ -25,10 +25,13 @@ test("imports school earned credits and preserves distinct transfer records for 
   assert.equal(record.complete, true);
   assert.equal(record.reportedCredits, 3);
   assert.equal(record.rows.length, 7);
-  assert.deepEqual(record.rows[0], { code: "CS101", name: "程式設計", term: "114-1", credits: 3, passed: true });
+  assert.deepEqual(record.rows[0], { code: "CS101", name: "程式設計", term: "114-1", credits: 3, score: 81, passed: true });
   assert.equal(record.rows[1].passed, false);
+  assert.equal(record.rows[1].gradeText, "不及格");
   assert.equal(record.rows[2].passed, true);
+  assert.equal(record.rows[2].gradeText, "通過");
   assert.equal(record.rows[3].passed, true);
+  assert.equal(record.rows[3].score, 81);
   assert.equal(record.rows[4].passed, undefined);
   assert.equal(record.rows[5].recognized, true);
   assert.equal(record.rows[6].status, "unconfirmed");
@@ -90,9 +93,9 @@ test("parses GetStudentGrade and GetStudentUnderStudies API payloads", () => {
   assert.equal(result.complete, true);
   assert.equal(result.reportedCredits, 3);
   assert.equal(result.rows.length, 4);
-  assert.deepEqual(result.rows[0], { code: "IT1001", name: "計算機概論", term: "112-1", credits: 3, passed: true });
-  assert.deepEqual(result.rows[1], { code: "IT1002", name: "微積分", term: "112-1", credits: 0, passed: false });
-  assert.deepEqual(result.rows[2], { code: "PE1001", name: "體育大一(1)", term: "112-1", credits: 0, passed: true });
+  assert.deepEqual(result.rows[0], { code: "IT1001", name: "計算機概論", term: "112-1", credits: 3, score: 90, passed: true });
+  assert.deepEqual(result.rows[1], { code: "IT1002", name: "微積分", term: "112-1", credits: 0, score: 52, passed: false, courseCredits: 3 });
+  assert.deepEqual(result.rows[2], { code: "PE1001", name: "體育大一(1)", term: "112-1", credits: 0, gradeText: "P", passed: true });
   assert.equal(result.rows[3].kind, "transfer");
   assert.equal(result.rows[3].credits, 2);
 });
@@ -114,10 +117,11 @@ test("treats 0-credit courses with numeric passing grade >= 60 as passed", () =>
   assert.equal(result.rows[2].passed, false);
 });
 
-test("mergePreserved keeps currentCourses, currentTerm, and enriched providers when re-importing from stugrade", () => {
+test("mergePreserved keeps currentCourses, currentTerm, enriched providers, and failed courseCredits when re-importing from stugrade", () => {
   const previous = {
     rows: [
-      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, passed: true, departmentName: "資訊工程學系" },
+      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, score: 95, passed: true, departmentName: "資訊工程學系" },
+      { code: "IT1002", name: "微積分", term: "112-1", credits: 0, score: 52, passed: false, courseCredits: 3 },
     ],
     currentTerm: "115-1",
     currentCourses: [
@@ -127,12 +131,14 @@ test("mergePreserved keeps currentCourses, currentTerm, and enriched providers w
   };
   const nextRecord = {
     rows: [
-      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, passed: true },
+      { code: "IT3001", name: "計算機架構", term: "114-1", credits: 3, score: 95, passed: true },
+      { code: "IT1002", name: "微積分", term: "112-1", credits: 0, score: 52, passed: false },
     ],
     reportedCredits: 3,
   };
   const merged = mergePreserved(nextRecord, previous);
   assert.equal(merged.rows[0].departmentName, "資訊工程學系");
+  assert.equal(merged.rows[1].courseCredits, 3);
   assert.equal(merged.currentTerm, "115-1");
   assert.equal(merged.currentCourses.length, 1);
   assert.equal(merged.currentCourses[0].code, "IT4001");
