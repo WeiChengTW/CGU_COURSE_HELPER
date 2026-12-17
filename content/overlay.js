@@ -309,6 +309,8 @@
         --cgu-conflict-ink: #8f1d24;
         --cgu-noon-stripe: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(118, 104, 90, 0.08) 5px, rgba(118, 104, 90, 0.08) 10px);
         --cgu-success: #236b38;
+        --cgu-success-soft: rgba(35, 107, 56, 0.1);
+        --cgu-success-border: rgba(35, 107, 56, 0.36);
         --cgu-danger: #b82e35;
         --cgu-shadow: 0 6px 24px rgba(44, 35, 28, 0.08);
         grid-column: 2; grid-row: 1 / span 2; align-self: start; min-width: 0;
@@ -346,6 +348,8 @@
           --cgu-conflict-ink: #fecaca;
           --cgu-noon-stripe: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(255, 255, 255, 0.05) 5px, rgba(255, 255, 255, 0.05) 10px);
           --cgu-success: #5cd685;
+          --cgu-success-soft: rgba(92, 214, 133, 0.14);
+          --cgu-success-border: rgba(92, 214, 133, 0.44);
           --cgu-danger: #f87171;
           --cgu-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
         }
@@ -382,6 +386,8 @@
         --cgu-conflict-ink: #fecaca;
         --cgu-noon-stripe: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(255, 255, 255, 0.05) 5px, rgba(255, 255, 255, 0.05) 10px);
         --cgu-success: #5cd685;
+        --cgu-success-soft: rgba(92, 214, 133, 0.14);
+        --cgu-success-border: rgba(92, 214, 133, 0.44);
         --cgu-danger: #f87171;
         --cgu-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
       }
@@ -441,21 +447,66 @@
       #cgu-overlay-panel .cgu-cat-item.is-sub > summary { padding-left: 18px; }
       #cgu-overlay-panel .cgu-cat-item.is-sub .cgu-cat-left { font-weight: 600; font-size: 13px; color: var(--cgu-muted); }
       #cgu-overlay-panel .cgu-cat-cap-pill { padding: 2px 7px; border-radius: 999px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); color: var(--cgu-muted); font-size: 11px; font-weight: 700; }
-      #cgu-overlay-panel .cgu-domain-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
-      #cgu-overlay-panel .cgu-domain-chip { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 11px; border-radius: 10px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); font-size: 12.5px; }
-      #cgu-overlay-panel .cgu-domain-chip.is-done { background: rgba(35, 107, 56, 0.1); border-color: rgba(35, 107, 56, 0.35); }
-      #cgu-overlay-panel .cgu-domain-chip strong { font-size: 14px; font-weight: 800; color: var(--cgu-ink); white-space: nowrap; }
-      #cgu-overlay-panel .cgu-domain-chip.is-done strong { color: var(--cgu-success); }
-      #cgu-overlay-panel .cgu-domain-chip small { font-weight: 600; color: var(--cgu-muted); margin-left: 2px; }
+      #cgu-overlay-panel .cgu-domain-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+      #cgu-overlay-panel .cgu-domain-card { margin: 0; padding: 9px 11px; border-radius: 10px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-domain-card.is-done { background: var(--cgu-success-soft); border-color: var(--cgu-success-border); }
+      #cgu-overlay-panel .cgu-domain-card > summary { list-style: none; display: flex; flex-direction: column; gap: 6px; padding: 1px 0; cursor: pointer; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-domain-card > summary::-webkit-details-marker { display: none; }
+      #cgu-overlay-panel .cgu-domain-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-domain-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 700; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-domain-chev { display: inline-block; width: 12px; text-align: center; color: var(--cgu-muted); font-size: 14px; transition: transform 150ms ease; }
+      #cgu-overlay-panel .cgu-domain-card[open] .cgu-domain-chev { transform: rotate(90deg); color: var(--cgu-primary); }
+      #cgu-overlay-panel .cgu-domain-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
+      #cgu-overlay-panel .cgu-domain-ratio { font-size: 13px; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-domain-ratio strong { font-size: 14px; font-weight: 800; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-domain-card.is-done .cgu-domain-ratio strong { color: var(--cgu-success); }
+      #cgu-overlay-panel .cgu-domain-pill { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--cgu-surface); border: 1px solid var(--cgu-border-strong); color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-domain-pill.is-done { background: var(--cgu-success-soft); border-color: var(--cgu-success-border); color: var(--cgu-success); }
+      #cgu-overlay-panel .cgu-domain-pill.is-missing { background: var(--cgu-tab-bg); border-color: var(--cgu-tab-border); color: var(--cgu-tab-ink); }
+      #cgu-overlay-panel .cgu-domain-pill.is-planned { background: var(--cgu-primary-soft); border-color: var(--cgu-border-strong); color: var(--cgu-primary); }
+      #cgu-overlay-panel .cgu-domain-target-pill { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: var(--cgu-primary-soft); color: var(--cgu-primary); }
+      #cgu-overlay-panel .cgu-domain-bar { height: 5px; border-radius: 999px; background: var(--cgu-surface); border: 1px solid var(--cgu-border); overflow: hidden; }
+      #cgu-overlay-panel .cgu-domain-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--cgu-accent-preview); }
+      #cgu-overlay-panel .cgu-domain-bar > span > i { display: block; height: 100%; border-radius: 999px; background: var(--cgu-primary-btn-bg); }
+      #cgu-overlay-panel .cgu-domain-card.is-done .cgu-domain-bar > span > i { background: var(--cgu-success); }
+      #cgu-overlay-panel .cgu-domain-bar.is-reduced > span { background: var(--cgu-border-strong); }
+      #cgu-overlay-panel .cgu-domain-bar.is-reduced > span > i { background: var(--cgu-accent); }
+      #cgu-overlay-panel .cgu-domain-sub { font-size: 11.5px; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-domain-sub.is-reduced { color: var(--cgu-tab-ink); font-weight: 600; }
+      #cgu-overlay-panel .cgu-domain-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cgu-border); font-size: 12px; }
+      #cgu-overlay-panel .cgu-domain-body-note { margin: 0 0 6px; padding: 5px 8px; border-radius: 7px; background: var(--cgu-surface); border: 1px solid var(--cgu-border); font-size: 11.5px; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-domain-course-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--cgu-border); }
+      #cgu-overlay-panel .cgu-domain-course-row:last-child { border-bottom: 0; }
+      #cgu-overlay-panel .cgu-domain-course-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
       #cgu-overlay-panel .cgu-domain-status { display: flex; align-items: center; gap: 6px; margin: 6px 0 10px; font-size: 13px; font-weight: 700; color: var(--cgu-muted); }
       #cgu-overlay-panel .cgu-domain-status.is-done { color: var(--cgu-success); }
+      #cgu-overlay-panel .cgu-domain-status.is-missing { color: var(--cgu-tab-ink); }
+      #cgu-overlay-panel .cgu-domain-unclear { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--cgu-tab-bg); border: 1px solid var(--cgu-tab-border); color: var(--cgu-tab-ink); font-size: 12px; line-height: 1.5; }
+      #cgu-overlay-panel .cgu-alloc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-alloc-reset { padding: 3px 9px; font-size: 11.5px; }
       #cgu-overlay-panel .cgu-alloc-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-      #cgu-overlay-panel .cgu-alloc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); }
-      #cgu-overlay-panel .cgu-alloc-info { display: flex; flex-direction: column; min-width: 0; }
-      #cgu-overlay-panel .cgu-alloc-info strong { font-size: 13px; font-weight: 700; color: var(--cgu-ink); }
-      #cgu-overlay-panel .cgu-alloc-info small { font-size: 11.5px; color: var(--cgu-muted); }
-      #cgu-overlay-panel .cgu-alloc-select { flex: 0 0 auto; max-width: 175px; min-width: 140px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--cgu-border-strong); background: var(--cgu-surface); color: var(--cgu-ink); font: inherit; font-size: 12.5px; }
+      #cgu-overlay-panel .cgu-alloc-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 10px; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); }
+      #cgu-overlay-panel .cgu-alloc-card.is-manual { background: var(--cgu-primary-soft); border-color: var(--cgu-primary); }
+      #cgu-overlay-panel .cgu-alloc-card.is-reallocated { border-color: var(--cgu-tab-border); }
+      #cgu-overlay-panel .cgu-alloc-reallocated { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 7px; background: var(--cgu-tab-bg); border: 1px solid var(--cgu-tab-border); color: var(--cgu-tab-ink); font-size: 11px; font-weight: 700; width: fit-content; }
+      #cgu-overlay-panel .cgu-alloc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-alloc-title { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
+      #cgu-overlay-panel .cgu-alloc-title strong { font-size: 13px; font-weight: 700; color: var(--cgu-ink); }
+      #cgu-overlay-panel .cgu-alloc-meta { font-size: 11.5px; color: var(--cgu-muted); white-space: nowrap; }
+      #cgu-overlay-panel .cgu-alloc-candidates { font-size: 11.5px; color: var(--cgu-muted); line-height: 1.45; }
+      #cgu-overlay-panel .cgu-alloc-control { display: flex; align-items: center; gap: 8px; }
+      #cgu-overlay-panel .cgu-alloc-badge { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--cgu-surface); border: 1px solid var(--cgu-border-strong); color: var(--cgu-muted); white-space: nowrap; }
+      #cgu-overlay-panel .cgu-alloc-badge.is-manual { background: var(--cgu-primary-btn-bg); border-color: var(--cgu-primary-btn-bg); color: #ffffff; }
+      #cgu-overlay-panel .cgu-alloc-select { flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; margin-top: 0; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--cgu-border-strong); background: var(--cgu-surface); color: var(--cgu-ink); font: inherit; font-size: 12.5px; }
       #cgu-overlay-panel .cgu-alloc-footer { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-req-groups { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--cgu-border); display: flex; flex-direction: column; gap: 6px; }
+      #cgu-overlay-panel .cgu-req-group { padding: 7px 9px; border-radius: 8px; background: var(--cgu-surface); border: 1px solid var(--cgu-border); font-size: 12px; }
+      #cgu-overlay-panel .cgu-req-group-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+      #cgu-overlay-panel .cgu-req-group-opts { margin-top: 3px; font-size: 11.5px; color: var(--cgu-muted); line-height: 1.45; }
+      #cgu-overlay-panel .cgu-multi-summary { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--cgu-border); display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+      #cgu-overlay-panel .cgu-multi-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+      #cgu-overlay-panel .cgu-multi-chip { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--cgu-surface-soft); border: 1px solid var(--cgu-border); color: var(--cgu-muted); }
+      #cgu-overlay-panel .cgu-multi-chip.is-taken { background: var(--cgu-success-soft); border-color: var(--cgu-success-border); color: var(--cgu-success); font-weight: 700; }
       #cgu-overlay-panel .cgu-wizard-card { padding: 20px; }
       #cgu-overlay-panel .cgu-wizard-card h3 { font-size: 16px; margin-bottom: 14px; }
       #cgu-overlay-panel .cgu-onboard-step { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; color: var(--cgu-primary); letter-spacing: 0.03em; margin-bottom: 8px; }
@@ -2465,6 +2516,187 @@
     return line;
   }
 
+  function renderDomainCard(rule, isRecommendedTarget) {
+    const credits = rule.earned ?? rule.completedLowerBound ?? 0;
+    const hasPlanned = rule.projected != null || rule.projectedLowerBound != null;
+    const planned = hasPlanned ? (rule.projected ?? rule.projectedLowerBound ?? 0) : credits;
+    const done = rule.status === "met" || (rule.target != null && credits >= rule.target);
+    const plannedDone = !done && rule.target != null && planned >= rule.target;
+    const item = el("details", done ? "cgu-domain-card is-done" : "cgu-domain-card");
+    const detailId = `domain-${rule.key || rule.label}`;
+    item.open = state.detailsOpen.has(detailId);
+    item.addEventListener("toggle", () => {
+      if (item.open) state.detailsOpen.add(detailId);
+      else state.detailsOpen.delete(detailId);
+    });
+    if (rule.coverage === "missing") item.title = "資料庫暫缺此領域的課程分類資料。";
+
+    const summary = el("summary");
+    const top = el("div", "cgu-domain-top");
+    const left = el("span", "cgu-domain-left");
+    left.append(el("span", "cgu-domain-chev", "›"), el("span", "", rule.label));
+    if (isRecommendedTarget) left.append(el("span", "cgu-domain-target-pill", "採計目標"));
+
+    const right = el("span", "cgu-domain-right");
+    const ratio = el("span", "cgu-domain-ratio");
+    const prefix = rule.earned == null && credits > 0 ? "≥" : "";
+    ratio.append(el("strong", "", `${prefix}${formatNumber(credits)}`));
+    ratio.append(el("span", "", rule.target != null ? ` / ${formatNumber(rule.target)} 學分` : " 學分"));
+    right.append(ratio);
+
+    let pillText = "";
+    let pillClass = "cgu-domain-pill";
+    if (done) {
+      pillText = "✓ 已達標";
+      pillClass += " is-done";
+    } else if (plannedDone) {
+      pillText = "暫選後達標";
+      pillClass += " is-planned";
+    } else if (rule.target != null && rule.missing > 0) {
+      pillText = `差 ${formatNumber(rule.missing)} 學分`;
+      pillClass += " is-missing";
+    } else if (rule.status === "unknown") {
+      pillText = "待確認";
+    }
+    if (pillText) right.append(el("span", pillClass, pillText));
+    top.append(left, right);
+    summary.append(top);
+
+    const isReduced = planned < credits;
+    if (rule.target > 0) {
+      const bar = el("span", isReduced ? "cgu-domain-bar is-reduced" : "cgu-domain-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const shown = Math.min(rule.target, Math.max(credits, planned));
+      const preview = el("span");
+      preview.style.width = `${(shown / rule.target) * 100}%`;
+      const actual = el("i");
+      const innerVal = isReduced ? planned : credits;
+      actual.style.width = `${shown > 0 ? Math.min(100, (innerVal / shown) * 100) : 0}%`;
+      preview.append(actual);
+      bar.append(preview);
+      summary.append(bar);
+    }
+
+    if (isReduced) {
+      summary.append(el("span", "cgu-domain-sub is-reduced", `暫選重配後 ${formatNumber(planned)} 學分（部分已修跨領域課已改配他領域）`));
+    } else if (planned > credits) {
+      summary.append(el("span", "cgu-domain-sub", `含修課／暫選預估 ${formatNumber(planned)} 學分`));
+    }
+    item.append(summary);
+
+    const body = el("div", "cgu-domain-body");
+    const usingProjected = Array.isArray(rule.projectedCourses);
+    const courses = (usingProjected ? rule.projectedCourses : rule.courses) || [];
+    if (usingProjected && planned !== credits) {
+      const noteText = isReduced
+        ? `以下為含暫選最佳配置（共 ${formatNumber(planned)} 學分；原已修 ${formatNumber(credits)} 學分中有部分跨領域課改配至他領域）`
+        : `以下為含修課／暫選最佳配置（共 ${formatNumber(planned)} 學分，已修實得 ${formatNumber(credits)} 學分）`;
+      body.append(el("p", "cgu-domain-body-note", noteText));
+    }
+    if (courses.length) {
+      for (const course of courses) {
+        const row = el("div", "cgu-domain-course-row");
+        const meta = el("div", "cgu-domain-course-meta");
+        meta.append(el("strong", "", course.name || "未命名課程"));
+        if (course.term) meta.append(el("small", "", `（${course.term}）`));
+        const sourceTag = course.crossDomain
+          ? (course.automatic ? "跨領域・自動" : "跨領域・手動")
+          : "單領域";
+        meta.append(el("span", `cgu-state-pill ${course.crossDomain && !course.automatic ? "transfer" : "passed"}`, sourceTag));
+        if (course.inProgress) meta.append(el("span", "cgu-state-pill progress", "修課中"));
+        else if (course.planned) meta.append(el("span", "cgu-state-pill progress", "暫選"));
+        row.append(meta, el("strong", "", `+${formatNumber(course.credits ?? 0)}`));
+        body.append(row);
+      }
+    } else if ((rule.projectedCourseCount ?? rule.courseCount ?? 0) > 0) {
+      body.append(el("p", "cgu-muted", `已認列 ${formatNumber(rule.projectedCourseCount ?? rule.courseCount)} 門（共 ${formatNumber(Math.max(credits, planned))} 學分）。`));
+    } else {
+      body.append(el("p", "cgu-muted", "尚無已認列此領域的課程。"));
+    }
+    item.append(body);
+    return item;
+  }
+
+  function renderAllocCard(allocation, info, profile, actualAllocIds) {
+    const options = (allocation.domains || []).map((domain) => {
+      const key = typeof domain === "string" ? domain : domain.key;
+      const matched = info.domains.find((item) => item.label === key || item.key === key);
+      return [key, matched?.label || domain.label || key];
+    });
+    const courseObj = typeof allocation.course === "object" ? allocation.course : null;
+    const name = courseObj?.name || (typeof allocation.course === "string" ? allocation.course : "跨領域課程");
+    const isInProgress = Boolean(courseObj?.inProgress);
+    const isPlannedOnly = !isInProgress && (Boolean(allocation.planned) || !actualAllocIds.has(allocation.id));
+    const fallbackId = name ? `name:${normalize(name)}` : "";
+    const manualKey = profile.domainAllocations?.[allocation.id]
+      ? allocation.id
+      : (fallbackId && profile.domainAllocations?.[fallbackId] ? fallbackId : "");
+    const manualVal = manualKey ? profile.domainAllocations[manualKey] : "";
+    const isManual = Boolean(manualVal && options.some(([val]) => val === manualVal));
+
+    const isReallocated = !isManual && Boolean(
+      allocation.reallocated || (allocation.actualSelected && allocation.selected && allocation.actualSelected !== allocation.selected),
+    );
+    const card = el("div", isManual ? "cgu-alloc-card is-manual" : isReallocated ? "cgu-alloc-card is-reallocated" : "cgu-alloc-card");
+    const top = el("div", "cgu-alloc-top");
+    const titleWrap = el("div", "cgu-alloc-title");
+    titleWrap.append(el("strong", "", name));
+    if (isInProgress) titleWrap.append(el("span", "cgu-state-pill progress", "修課中"));
+    else if (isPlannedOnly) titleWrap.append(el("span", "cgu-state-pill progress", "暫選"));
+    const meta = [
+      courseObj?.term,
+      allocation.credits != null ? `${formatNumber(allocation.credits)} 學分` : "",
+    ].filter(Boolean).join("・");
+    top.append(titleWrap);
+    if (meta) top.append(el("small", "cgu-alloc-meta", meta));
+
+    const candidatesLine = el("div", "cgu-alloc-candidates", `可歸屬：${options.map(([, label]) => label).join("、")}`);
+    const reallocatedNote = isReallocated
+      ? el("div", "cgu-alloc-reallocated", `預選改配：原〈${allocation.actualSelected}〉→〈${allocation.selected}〉`)
+      : null;
+
+    const control = el("div", "cgu-alloc-control");
+    control.append(el("span", isManual ? "cgu-alloc-badge is-manual" : "cgu-alloc-badge", isManual ? "手動指定" : "自動最佳化"));
+    const select = el("select", "cgu-alloc-select");
+    select.dataset.allocId = allocation.id;
+    select.setAttribute("aria-label", `${name} 歸入領域`);
+    const autoLabel = !isManual && allocation.selected ? `自動（${allocation.selected}）` : "恢復自動最佳化";
+    const autoOpt = el("option", "", autoLabel);
+    autoOpt.value = "";
+    select.append(autoOpt);
+    for (const [val, textLabel] of options) {
+      const dRule = info.domains.find((item) => item.label === textLabel || item.key === val);
+      const dCredits = dRule
+        ? (state.includeCurrent && dRule.projected != null ? dRule.projected : (dRule.earned ?? dRule.completedLowerBound ?? 0))
+        : null;
+      const optionText = dRule?.target != null && dCredits != null
+        ? `${textLabel}（${formatNumber(dCredits)}/${formatNumber(dRule.target)}）`
+        : textLabel;
+      const opt = el("option", "", optionText);
+      opt.value = val;
+      select.append(opt);
+    }
+    select.value = isManual ? manualVal : "";
+    select.addEventListener("change", () => {
+      const record = profileData.records[profileKey()] ??= { completed: {}, confirmations: {} };
+      const next = { ...record.domainAllocations };
+      if (select.value) {
+        next[allocation.id] = select.value;
+        if (fallbackId && fallbackId !== allocation.id) delete next[fallbackId];
+      } else {
+        delete next[allocation.id];
+        if (fallbackId) delete next[fallbackId];
+      }
+      record.domainAllocations = next;
+      refresh();
+      [...panel.querySelectorAll(".cgu-alloc-select")].find((node) => node.dataset.allocId === allocation.id)?.focus();
+    });
+    control.append(select);
+    if (reallocatedNote) card.append(top, reallocatedNote, candidatesLine, control);
+    else card.append(top, candidatesLine, control);
+    return card;
+  }
+
   function renderSpecialization(info, profile) {
     if (!info?.domains?.length) return null;
     const container = el("div");
@@ -2482,88 +2714,110 @@
         refresh();
       }));
     }
-    const grid = el("div", "cgu-domain-grid");
+
+    const recommendedSet = new Set(
+      info.gate?.target != null && info.gate.target < info.domains.length
+        ? (info.gate?.recommendedFields || [])
+        : [],
+    );
+    const list = el("div", "cgu-domain-list");
     for (const rule of info.domains) {
-      const credits = rule.earned ?? rule.completedLowerBound ?? 0;
-      const done = rule.status === "met" || (rule.target != null && credits >= rule.target);
-      const chip = el("div", done ? "cgu-domain-chip is-done" : "cgu-domain-chip");
-      if (rule.coverage === "missing") chip.title = "資料庫暫缺此領域的課程分類資料。";
-      chip.append(el("span", "", rule.label));
-      const fig = el("strong", "", `${rule.earned == null && credits > 0 ? "≥" : ""}${formatNumber(credits)}`);
-      // 排進課表的課（暫選）另外顯示，跟上方「系選修」的暫選預覽一致。
-      const planned = rule.projected ?? rule.projectedLowerBound ?? 0;
-      if (planned > credits) {
-        fig.append(` → ${formatNumber(planned)}`);
-        chip.title = `暫選後 ${formatNumber(planned)} 學分`;
-      }
-      if (rule.target != null) fig.append(el("small", "", `/ ${formatNumber(rule.target)}`));
-      chip.append(fig);
-      grid.append(chip);
+      list.append(renderDomainCard(rule, recommendedSet.has(rule.label)));
     }
-    container.append(grid);
+    container.append(list);
+
+    const allocCourseKey = (item) => {
+      const courseObj = typeof item?.course === "object" ? item.course : null;
+      const courseName = courseObj?.name || (typeof item?.course === "string" ? item.course : "");
+      return normalize(courseName);
+    };
+    const uniqueAllocations = [...(info.projectedAllocations || []), ...(info.allocations || [])]
+      .filter((item) => item?.id && (item.domains || []).length >= 2)
+      .filter((item, index, items) => {
+        const nameKey = allocCourseKey(item);
+        return items.findIndex((other) => other.id === item.id || (nameKey && allocCourseKey(other) === nameKey)) === index;
+      });
+    const hasManualOverrides = Boolean(
+      info.gate?.hasManualAllocations ?? uniqueAllocations.some((item) => {
+        const courseName = typeof item.course === "object" ? item.course?.name : item.course;
+        const fallbackId = courseName ? `name:${normalize(courseName)}` : "";
+        return Boolean(profile.domainAllocations?.[item.id] || (fallbackId && profile.domainAllocations?.[fallbackId]));
+      }),
+    );
+    const resetAllAllocations = () => {
+      const record = profileData.records[profileKey()] ??= { completed: {}, confirmations: {} };
+      record.domainAllocations = {};
+      refresh();
+    };
 
     if (info.gate) {
       const met = info.gate.status === "met";
       const metCount = info.gate.earned ?? info.gate.completedLowerBound ?? 0;
       const targetCount = info.gate.target ?? 2;
-      const statusText = met
-        ? `✓ 領域要求已達成（${formatNumber(metCount)} / ${formatNumber(targetCount)} 領域）`
-        : `領域要求尚未達成（目前 ${formatNumber(metCount)} / ${formatNumber(targetCount)} 領域）`;
+      const gateUnit = info.gate.unit || "領域";
+      const isCombinedCredits = gateUnit === "學分" && (info.gate.minimumFields ?? 0) > 0;
+      const activeCount = info.gate.activeFields ?? 0;
+      const projActiveCount = info.gate.projectedActiveFields ?? activeCount;
+      const minFields = info.gate.minimumFields ?? 2;
+      const statusText = isCombinedCredits
+        ? (met
+          ? `✓ 領域要求已達成（前 ${formatNumber(minFields)} 領域合計 ${formatNumber(metCount)} / ${formatNumber(targetCount)} 學分・已含 ${formatNumber(activeCount)} 領域）`
+          : `領域要求尚未達成（目前前 ${formatNumber(minFields)} 領域合計 ${formatNumber(metCount)} / ${formatNumber(targetCount)} 學分・已含 ${formatNumber(activeCount)} / ${formatNumber(minFields)} 領域）`)
+        : (met
+          ? `✓ 領域要求已達成（${formatNumber(metCount)} / ${formatNumber(targetCount)} ${gateUnit}）`
+          : `領域要求尚未達成（目前 ${formatNumber(metCount)} / ${formatNumber(targetCount)} ${gateUnit}）`);
       const plannedCount = info.gate.projected ?? info.gate.projectedLowerBound ?? 0;
-      const plannedText = !met && plannedCount > metCount ? `，暫選後 ${formatNumber(plannedCount)} 領域` : "";
-      container.append(el("p", met ? "cgu-domain-status is-done" : "cgu-domain-status", statusText + plannedText));
+      const plannedText = !met && (plannedCount > metCount || (isCombinedCredits && projActiveCount > activeCount))
+        ? (isCombinedCredits
+          ? `，暫選後合計 ${formatNumber(plannedCount)} 學分（${formatNumber(projActiveCount)} 領域）`
+          : `，暫選後 ${formatNumber(plannedCount)} ${gateUnit}`)
+        : "";
+      container.append(el("p", met ? "cgu-domain-status is-done" : "cgu-domain-status is-missing", statusText + plannedText));
+
+      const autoMet = info.gate.autoMetCount;
+      const autoProjMet = info.gate.autoProjectedMetCount;
+      const autoThreshold = isCombinedCredits ? minFields : targetCount;
+      const autoCanMeet = (autoMet != null && autoMet >= autoThreshold) || (autoProjMet != null && autoProjMet >= autoThreshold);
+      if (!met && hasManualOverrides && autoCanMeet) {
+        const banner = el("div", "cgu-alert-banner");
+        const head = el("div", "cgu-alert-head");
+        const autoBest = Math.max(autoMet ?? 0, autoProjMet ?? 0);
+        const msg = isCombinedCredits
+          ? `⚠ 目前手動指定尚未達標（${formatNumber(metCount)} / ${formatNumber(targetCount)} 學分），恢復自動配置可達成 ${formatNumber(minFields)} 領域合計 ≥ ${formatNumber(targetCount)} 學分`
+          : `⚠ 目前手動指定僅達 ${formatNumber(metCount)} / ${formatNumber(targetCount)} ${gateUnit}，恢復自動配置可達 ${formatNumber(autoBest)} / ${formatNumber(targetCount)} ${gateUnit}`;
+        head.append(
+          el("strong", "", msg),
+          button("一鍵恢復自動最佳化", "", resetAllAllocations),
+        );
+        banner.append(head);
+        container.append(banner);
+      }
     }
     if (info.gate?.requiredCourse) {
       container.append(el("p", "cgu-muted",
         `組別指定科目：${info.gate.requiredCourse}・${statusLabels[info.gate.requiredCourseStatus] || "待確認"}`));
     }
+    if (info.unclearCourses?.length) {
+      const unclearText = info.unclearCourses
+        .map((c) => [c.name, c.term, c.credits != null ? `${formatNumber(c.credits)} 學分` : ""].filter(Boolean).join("・"))
+        .join("、");
+      const box = el("div", "cgu-domain-unclear");
+      box.append(
+        el("strong", "", `⚠ 有 ${info.unclearCourses.length} 門本系選修未列於科目表領域分類（領域學分僅能計算下界 ≥）：`),
+        document.createTextNode(unclearText),
+      );
+      container.append(box);
+    }
 
-    const uniqueAllocations = [...(info.projectedAllocations || []), ...(info.allocations || [])]
-      .filter((item, index, items) => items.findIndex((other) => other.id === item.id) === index)
-      .filter((item) => item.id && (item.domains || []).length >= 2);
     if (uniqueAllocations.length) {
-      const allocHint = el("p", "cgu-muted", "跨領域課程已自動最佳化配置，也可手動指定歸入領域：");
-      allocHint.style.marginTop = "6px";
-      container.append(allocHint);
+      const allocHead = el("div", "cgu-alloc-head");
+      allocHead.append(el("p", "cgu-muted", `跨領域課程配置（${uniqueAllocations.length} 門，可手動指定歸入領域）：`));
+      if (hasManualOverrides) allocHead.append(button("↺ 全部重設為自動", "cgu-alloc-reset", resetAllAllocations));
+      container.append(allocHead);
+      const actualAllocIds = new Set((info.allocations || []).map((item) => item.id));
       const allocList = el("div", "cgu-alloc-list");
       for (const allocation of uniqueAllocations) {
-        const options = (allocation.domains || []).map((domain) => {
-          const key = typeof domain === "string" ? domain : domain.key;
-          return [key, info.domains.find((item) => item.key === key)?.label || domain.label || key];
-        });
-        const courseObj = typeof allocation.course === "object" ? allocation.course : null;
-        const name = courseObj?.name || (typeof allocation.course === "string" ? allocation.course : "跨領域課程");
-        const meta = [
-          courseObj?.term,
-          allocation.credits != null ? `${formatNumber(allocation.credits)} 學分` : "",
-          courseObj?.inProgress ? "修課中" : "",
-        ].filter(Boolean).join("・");
-        const row = el("div", "cgu-alloc-row");
-        const infoBox = el("div", "cgu-alloc-info");
-        infoBox.append(el("strong", "", name));
-        if (meta) infoBox.append(el("small", "", meta));
-        const select = el("select", "cgu-alloc-select");
-        select.setAttribute("aria-label", `${name} 歸入領域`);
-        const autoLabel = allocation.selected ? `自動（${allocation.selected}）` : "自動（最佳配置）";
-        const autoOpt = el("option", "", autoLabel);
-        autoOpt.value = "";
-        select.append(autoOpt);
-        for (const [val, textLabel] of options) {
-          const opt = el("option", "", textLabel);
-          opt.value = val;
-          select.append(opt);
-        }
-        select.value = profile.domainAllocations?.[allocation.id] || "";
-        select.addEventListener("change", () => {
-          const record = profileData.records[profileKey()] ??= { completed: {}, confirmations: {} };
-          const next = { ...record.domainAllocations };
-          if (select.value) next[allocation.id] = select.value;
-          else delete next[allocation.id];
-          record.domainAllocations = next;
-          refresh();
-        });
-        row.append(infoBox, select);
-        allocList.append(row);
+        allocList.append(renderAllocCard(allocation, info, profile, actualAllocIds));
       }
       container.append(allocList);
     }
@@ -2572,6 +2826,118 @@
       footer.append(el("span", "", "規則依據："));
       for (const source of info.sources) appendSource(footer, source);
       container.append(footer);
+    }
+    return container;
+  }
+
+  function renderStudyProgramProgress(info) {
+    if (!info?.items?.length) return null;
+    const container = el("div");
+    container.append(el("h3", "", info.title || "專業學程進度"));
+    if (info.description) container.append(el("p", "cgu-muted", info.description));
+
+    const bestCredit = Math.max(...info.items.map((it) => it.projectedCredits ?? it.earnedCredits ?? 0));
+    const list = el("div", "cgu-domain-list");
+    for (const item of info.items) {
+      const credits = item.earnedCredits ?? 0;
+      const planned = item.projectedCredits ?? credits;
+      const targetCredits = item.targetCredits;
+      const done = item.status === "met";
+      const plannedDone = !done && item.targetCourses != null && (item.missingProjectedCourses?.length === 0);
+      const card = el("details", done ? "cgu-domain-card is-done" : "cgu-domain-card");
+      const detailId = `study-prog-${item.key || item.label}`;
+      card.open = state.detailsOpen.has(detailId);
+      card.addEventListener("toggle", () => {
+        if (card.open) state.detailsOpen.add(detailId);
+        else state.detailsOpen.delete(detailId);
+      });
+
+      const summary = el("summary");
+      const top = el("div", "cgu-domain-top");
+      const left = el("span", "cgu-domain-left");
+      left.append(el("span", "cgu-domain-chev", "›"), el("span", "", item.label));
+      if (!done && bestCredit > 0 && planned === bestCredit) {
+        left.append(el("span", "cgu-domain-target-pill", "目前領先"));
+      }
+
+      const right = el("span", "cgu-domain-right");
+      const ratio = el("span", "cgu-domain-ratio");
+      ratio.append(el("strong", "", formatNumber(credits)));
+      ratio.append(el("span", "", targetCredits != null ? ` / ${formatNumber(targetCredits)} 學分` : " 學分"));
+      right.append(ratio);
+
+      let pillText = "依學程規定確認";
+      let pillClass = "cgu-domain-pill";
+      if (done) {
+        pillText = "✓ 已達成";
+        pillClass += " is-done";
+      } else if (plannedDone) {
+        pillText = "暫選後達成";
+        pillClass += " is-planned";
+      } else if (targetCredits != null) {
+        const diff = Math.max(0, Number((targetCredits - credits).toFixed(2)));
+        pillText = diff > 0 ? `差 ${formatNumber(diff)} 學分` : `尚缺必選 ${item.missingRequiredCourses?.length ?? 0} 門`;
+        pillClass += " is-missing";
+      } else if ((item.projectedCourseCount ?? item.courseCount ?? 0) > 0) {
+        pillText = `已修 ${formatNumber(item.courseCount ?? 0)} 門`;
+      }
+      right.append(el("span", pillClass, pillText));
+      top.append(left, right);
+      summary.append(top);
+
+      if (targetCredits > 0) {
+        const bar = el("span", "cgu-domain-bar");
+        bar.setAttribute("aria-hidden", "true");
+        const shown = Math.min(targetCredits, Math.max(credits, planned));
+        const preview = el("span");
+        preview.style.width = `${(shown / targetCredits) * 100}%`;
+        const actual = el("i");
+        actual.style.width = `${shown > 0 ? Math.min(100, (credits / shown) * 100) : 0}%`;
+        preview.append(actual);
+        bar.append(preview);
+        summary.append(bar);
+      }
+      if (planned > credits) {
+        summary.append(el("span", "cgu-domain-sub", `含修課／暫選預估 ${formatNumber(planned)} 學分`));
+      }
+      card.append(summary);
+
+      const body = el("div", "cgu-domain-body");
+      if (item.missingRequiredCourses?.length) {
+        body.append(el("p", "cgu-domain-body-note", `尚缺學程課程：${item.missingRequiredCourses.join("、")}`));
+      }
+      const courses = (Array.isArray(item.projectedCourses) ? item.projectedCourses : item.courses) || [];
+      if (courses.length) {
+        for (const course of courses) {
+          const row = el("div", "cgu-domain-course-row");
+          const meta = el("div", "cgu-domain-course-meta");
+          if (course.code) meta.append(el("span", "cgu-code-pill", course.code));
+          meta.append(el("strong", "", course.name || "未命名課程"));
+          if (course.term) meta.append(el("small", "", `（${course.term}）`));
+          if (course.inProgress) meta.append(el("span", "cgu-state-pill progress", "修課中"));
+          else if (course.planned) meta.append(el("span", "cgu-state-pill progress", "暫選"));
+          row.append(meta, el("strong", "", `+${formatNumber(course.credits ?? 0)}`));
+          body.append(row);
+        }
+      } else {
+        body.append(el("p", "cgu-muted", "尚未修習此學程相關課程。"));
+      }
+      card.append(body);
+      list.append(card);
+    }
+    container.append(list);
+
+    if (info.gate) {
+      const met = info.gate.status === "met";
+      const metCount = info.gate.earned ?? 0;
+      const targetCount = info.gate.target ?? 1;
+      const unit = info.gate.unit || "學程";
+      const statusText = met
+        ? `✓ 專業學程門檻已達成（${formatNumber(metCount)} / ${formatNumber(targetCount)} ${unit}）`
+        : `專業學程門檻尚未確認完成（目前 ${formatNumber(metCount)} / ${formatNumber(targetCount)} ${unit}）`;
+      const plannedCount = info.gate.projected ?? metCount;
+      const plannedText = !met && plannedCount > metCount ? `，暫選後可達 ${formatNumber(plannedCount)} ${unit}` : "";
+      container.append(el("p", met ? "cgu-domain-status is-done" : "cgu-domain-status is-missing", statusText + plannedText));
     }
     return container;
   }
@@ -2806,6 +3172,7 @@
         const l = el("div");
         const meta = [
           entry.course.term,
+          entry.matchedTerm && entry.matchedTerm !== entry.course.term ? `依 ${entry.matchedTerm} 通識表` : "",
           entry.course.waivedCourse ? `抵「${entry.course.waivedCourse}」` : "",
         ].filter(Boolean).join("・");
         if (entry.course.code) l.append(el("span", "cgu-code-pill", entry.course.code), document.createTextNode(" "));
@@ -2814,6 +3181,11 @@
         const stateKind = entry.course.inProgress ? "progress" : entry.course.kind === "transfer" ? "transfer" : "passed";
         const stateText = entry.course.inProgress ? "修課中" : entry.course.kind === "transfer" ? "抵免" : "已修過";
         l.append(el("span", `cgu-state-pill ${stateKind}`, stateText));
+        if (entry.honorsRecognized || entry.course.honorsRecognized) {
+          l.append(el("span", "cgu-state-pill transfer", "榮譽學程認列"));
+        }
+        const aliasNote = entry.matchedAliasNote || entry.course.matchedAliasNote;
+        if (aliasNote) l.append(el("span", "cgu-state-pill progress", aliasNote));
         const appliedVal = appliedAmount(entry);
         row.append(l, el("strong", "", `+${formatNumber(appliedVal)}`));
         body.append(row);
@@ -2827,6 +3199,35 @@
       } else {
         body.append(el("p", "cgu-muted", "此類別目前無已採計的修課紀錄。"));
       }
+    }
+
+    const reqGroups = (result.requiredGroups || profile.analysis?.requiredGroups || []).filter((g) => {
+      if (key === "required") return !g.id.startsWith("hm-") && !g.id.startsWith("med-humanities-g");
+      if (key === "elective") return g.id.startsWith("hm-") || g.id.startsWith("med-humanities-g");
+      return false;
+    });
+    if (reqGroups.length) {
+      const groupWrap = el("div", "cgu-req-groups");
+      for (const grp of reqGroups) {
+        const gCard = el("div", "cgu-req-group");
+        const gTop = el("div", "cgu-req-group-top");
+        gTop.append(el("strong", "", grp.label));
+        const gMet = grp.status === "met";
+        const gProj = grp.projected ?? grp.earned ?? 0;
+        const gText = gMet
+          ? `✓ 已達成（${formatNumber(grp.earned)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`
+          : gProj >= grp.target
+            ? `暫選後達成（${formatNumber(gProj)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`
+            : `未達成（${formatNumber(grp.earned)} / ${formatNumber(grp.target)} ${grp.unit || "門"}）`;
+        gTop.append(el("span", `cgu-state-pill ${gMet ? "passed" : "progress"}`, gText));
+        gCard.append(gTop);
+        const matchedList = (grp.projectedMatched?.length ? grp.projectedMatched : grp.matched) || [];
+        const optText = grp.options?.length ? `可選：${grp.options.join("／")}` : "";
+        const matchText = matchedList.length ? `已認列：${matchedList.join("、")}` : "尚無認列課程";
+        gCard.append(el("div", "cgu-req-group-opts", [matchText, optText].filter(Boolean).join(" ・ ")));
+        groupWrap.append(gCard);
+      }
+      body.append(groupWrap);
     }
 
     if (key === "required" && profile.analysis?.missingRequired?.length) {
@@ -3476,22 +3877,49 @@
         ]);
         const multiMinRule = ruleByKey.get("multi_minimum");
         const neededDomains = multiMinRule?.target ?? 3;
-        const takenMultiDomains = (result.generalDomains || [])
-          .filter((d) => multiDomainKeys.has(d.key) && (d.earned ?? d.completedLowerBound ?? 0) > 0)
+        const multiDomainRows = (result.generalDomains || []).filter((d) => multiDomainKeys.has(d.key));
+        const takenMultiDomains = multiDomainRows
+          .filter((d) => (d.earned ?? d.completedLowerBound ?? 0) > 0)
           .map((d) => d.label.replace(/^多元：/, ""));
-        const multiFooter = el("p", "cgu-muted");
-        multiFooter.style.marginTop = "12px";
-        multiFooter.append(
-          el("strong", "", "通識多元領域："),
-          document.createTextNode(`已修 ${takenMultiDomains.length} 個（至少 ${neededDomains} 個）：${takenMultiDomains.join("、") || "尚無"}`),
-        );
-        catCard.append(multiFooter);
+        const remainingMultiDomains = multiDomainRows
+          .filter((d) => !((d.earned ?? d.completedLowerBound ?? 0) > 0))
+          .map((d) => d.label.replace(/^多元：/, ""));
+        const multiSummary = el("div", "cgu-multi-summary");
+        multiSummary.append(el("p", "cgu-muted", `通識多元領域：已修 ${takenMultiDomains.length} 個（至少 ${neededDomains} 個）`));
+        if (multiDomainRows.length) {
+          const chips = el("div", "cgu-multi-chips");
+          for (const d of multiDomainRows) {
+            const val = d.earned ?? d.completedLowerBound ?? 0;
+            const projVal = d.projected ?? val;
+            const label = d.label.replace(/^多元：/, "");
+            const taken = val > 0;
+            const chipText = taken
+              ? `✓ ${label}（${formatNumber(val)}）`
+              : projVal > 0
+                ? `${label}（暫選 ${formatNumber(projVal)}）`
+                : `${label}（未修）`;
+            chips.append(el("span", taken ? "cgu-multi-chip is-taken" : "cgu-multi-chip", chipText));
+          }
+          multiSummary.append(chips);
+        } else if (remainingMultiDomains.length) {
+          multiSummary.append(el("p", "cgu-muted", `尚可修領域：${remainingMultiDomains.join("、")}`));
+        }
+        if (profile.honors) {
+          multiSummary.append(el("p", "cgu-muted", `已啟用 ${profile.entryYear} 級榮譽學程抵免規則（跨年度榮譽課程皆自動比對）。`));
+        }
+        catCard.append(multiSummary);
         section.append(catCard);
 
         const practice = renderSpecialization(result.specializationDetails, profile);
         if (practice) {
           const card = el("div", "cgu-card");
           card.append(practice);
+          section.append(card);
+        }
+        const studyProg = renderStudyProgramProgress(result.studyProgramProgress || profile.analysis?.studyProgramProgress);
+        if (studyProg) {
+          const card = el("div", "cgu-card");
+          card.append(studyProg);
           section.append(card);
         }
         for (const warning of result.warnings || []) section.append(el("p", "cgu-conflict-text", warning));

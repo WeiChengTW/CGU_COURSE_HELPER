@@ -659,3 +659,626 @@ test('biomedical 112 lists the research program and counts its courses as depart
   assert.deepEqual(result.unresolved, []);
   assert.equal(result.completed.elective, 8);
 });
+
+test('creditCaps deducts general_course_waiver overlap so excess electives do not mask missing required credits', () => {
+  const bundled = require('../data/rules.json');
+  const imProfile = { departmentId: 11, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const imProg = bundled.programs.find((p) => p.departmentId === 11 && p.entryYear === 114);
+  const reqRows = imProg.requiredCourses.slice(0, -1).map((c, idx) => ({
+    code: `IM${1000 + idx}`, name: c.name, term: '114-1', credits: c.credits, departmentName: '資訊管理學系', passed: true,
+  }));
+  const elecNames = bundled.courses
+    .filter((c) => c.departmentId === 11 && c.entryYear === 114 && c.requirement === 'elective')
+    .slice(0, 16);
+  const elecRows = elecNames.map((c, idx) => ({
+    code: `IM${3000 + idx}`, name: c.name, term: '114-2', credits: c.credits, departmentName: '資訊管理學系', passed: true,
+  }));
+  const result = analyzeTranscript(bundled, imProfile, { rows: [...reqRows, ...elecRows], complete: true });
+  assert.equal(result.completed.elective, 43);
+  assert.ok(result.completed.required < 61);
+  assert.ok(result.completed.total < 128);
+  assert.ok(result.overflowCredits.length > 0);
+  const progress = evaluate(bundled, { ...imProfile, completed: result.completed }, [], '114-2');
+  assert.equal(progress.numeric.some((r) => r.key === 'free'), false);
+  assert.equal(progress.numeric.find((r) => r.key === 'total').status, 'missing');
+});
+
+test('CSIE 114 recognizes up to 12 AI-dept upper-division credits in AI domain outside the 9-credit external cap', () => {
+  const bundled = require('../data/rules.json');
+  const csie114 = { departmentId: 4, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const rows = [
+    // 12 credits AI-dept upper-division (mix of elective by AI3xxx code & required gradeYear>=3)
+    { code: 'AI3001', name: 'AI晶片設計', term: '114-1', credits: 3, departmentName: '人工智慧學系', passed: true },
+    { code: 'AI3002', name: '生成式人工智慧應用', term: '114-1', credits: 3, departmentName: '人工智慧學系', passed: true },
+    { code: 'AI3003', name: '資料分析', term: '114-2', credits: 3, departmentName: '人工智慧學系', passed: true },
+    { code: 'AI4001', name: '多代理人系統導論', term: '114-2', credits: 3, departmentName: '人工智慧學系', passed: true },
+    // 5th AI-dept upper-division (3cr, exceeds 12cr quota -> becomes normal external elective)
+    { code: 'AI4002', name: '資訊檢索與擷取', term: '115-1', credits: 3, departmentName: '人工智慧學系', passed: true },
+    // Lower-division AI-dept course (gradeYear 1) -> normal external elective
+    { code: 'AI1001', name: '智慧計算導論', term: '114-1', credits: 3, departmentName: '人工智慧學系', passed: true },
+    // Normal external elective (3cr) -> total normal external = 3 + 3 + 3 = 9 (within 9cr cap)
+    { code: 'EE3001', name: '自動控制', term: '114-2', credits: 3, departmentName: '電機工程學系', passed: true },
+  ];
+  const result = analyzeTranscript(bundled, csie114, { rows, complete: true });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.completed.department_elective, 12);
+  assert.equal(result.completed.external_elective, 9);
+  assert.equal(result.completed.elective, 21);
+  assert.equal(result.specialization.domains.find((d) => d.label === '人工智慧').earned, 12);
+
+  // Also check evaluate() + assessCandidate() when 9cr AI-major already completed and 3cr AI-major planned
+  const partialRows = rows.slice(0, 3);
+  const partial = analyzeTranscript(bundled, csie114, { rows: partialRows, complete: true });
+  const partialProfile = { ...csie114, completed: partial.completed, completedCourses: partial.completedCourses, transcriptSpecialization: partial.specialization };
+  const candidate = { code: 'AI4001', name: '多代理人系統導論', term: '115-1', credits: 3, departmentName: '人工智慧學系', courseType: '選修' };
+  const evalWithCand = evaluate(bundled, partialProfile, [candidate], '115-1');
+  assert.equal(evalWithCand.projected.department_elective, 12);
+  assert.equal(evalWithCand.projected.external_elective, 0);
+  assert.equal(evalWithCand.specializationDetails.domains.find((d) => d.label === '人工智慧').projected, 12);
+  const assessed = assessCandidate(bundled, partialProfile, candidate, '115-1');
+  assert.equal(assessed.status, 'recommended');
+  assert.equal(assessed.recommendationKey, 'major-人工智慧');
+});
+
+test('ChemE handles track-specific required courses and dual-identity program electives cleanly', () => {
+  const bundled = require('../data/rules.json');
+  const chem114 = { departmentId: 1, entryYear: 114, programName: '大學部', trackName: '化學工程組', completed: {}, confirmations: {} };
+  const chem114Prog = bundled.programs.find((p) => p.departmentId === 1 && p.entryYear === 114);
+  const trackReqs = chem114Prog.requiredCourses
+    .filter((c) => c.category === '化學工程組')
+    .map((c, idx) => ({ code: `CM3${100 + idx}`, name: c.name, term: '114-1', credits: c.credits, departmentName: '化工與材料工程學系', passed: true }));
+  const res114 = analyzeTranscript(bundled, chem114, { rows: trackReqs, complete: true });
+  assert.deepEqual(res114.unresolved, []);
+  assert.equal(res114.completed.required, 13);
+  assert.equal(res114.missingRequired.some((n) => n === '物理冶金'), false);
+
+  const chem112 = { departmentId: 1, entryYear: 112, programName: '大學部', completed: {}, confirmations: {} };
+  const res112 = analyzeTranscript(bundled, chem112, {
+    rows: [
+      { code: 'CM3010', name: '儀控系統設計', term: '113-1', credits: 3, departmentName: '化工與材料工程學系', passed: true },
+      { code: 'CM3011', name: '化工製程模擬實務', term: '113-2', credits: 3, departmentName: '化工與材料工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(res112.unresolved, []);
+  assert.equal(res112.completed.elective, 6);
+  assert.equal(res112.completed.department_elective, 6);
+});
+
+test('majorProgress outputs course details, autoMetCount, unclearCourses, cross-key domainAllocations, and improved greedy fallback', () => {
+  const fields = ['資訊系統設計', '資訊應用技術', '計算機網路技術', '人工智慧'];
+  const bundled = require('../data/rules.json');
+  const csie114 = { departmentId: 4, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const rows = [
+    { code: 'IT3001', name: '編譯器設計', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3002', name: '作業系統實務', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3003', name: '物件導向軟體設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3004', name: '網路安全與管理', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3005', name: '高等計算機網路', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3010', name: '資料庫系統設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3011', name: 'Unix 程式設計', term: '114-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3012', name: '平行程式設計', term: '114-2', credits: 3, departmentName: '資訊工程學系', passed: true, inProgress: true },
+  ];
+  const autoAnalysis = analyzeTranscript(bundled, csie114, { rows, complete: true });
+  assert.equal(autoAnalysis.specialization.gate.status, 'met');
+  assert.equal(autoAnalysis.specialization.gate.hasManualAllocations, false);
+  assert.equal(autoAnalysis.specialization.gate.autoMetCount, 2);
+  const sysDomain = autoAnalysis.specialization.domains.find((d) => d.label === '資訊系統設計');
+  assert.equal(sysDomain.courses.length, 4);
+  const parallelDetail = sysDomain.courses.find((c) => c.name === '平行程式設計');
+  assert.deepEqual(parallelDetail, {
+    id: 'code:IT3012', code: 'IT3012', name: '平行程式設計', term: '114-2',
+    credits: 3, crossDomain: true, automatic: true, inProgress: true, planned: false,
+  });
+  assert.deepEqual(autoAnalysis.specialization.unclearCourses, []);
+
+  // Name-key domainAllocations breaks met state and reports autoMetCount: 2
+  const manualProfile = {
+    ...csie114,
+    domainAllocations: { 'name:平行程式設計': '計算機網路技術', 'code:IT3011': '人工智慧' },
+  };
+  const manualAnalysis = analyzeTranscript(bundled, manualProfile, { rows, complete: true });
+  assert.equal(manualAnalysis.specialization.gate.status, 'missing');
+  assert.equal(manualAnalysis.specialization.gate.hasManualAllocations, true);
+  assert.equal(manualAnalysis.specialization.gate.autoMetCount, 2);
+  assert.equal(manualAnalysis.specialization.gate.autoProjectedMetCount, 2);
+
+  // Code-key domainAllocations also applies to evaluate() candidate without code when completedCourses carries the code
+  const withoutParallel = analyzeTranscript(bundled, csie114, { rows: rows.slice(0, 7), complete: true });
+  const evalManual = evaluate(
+    bundled,
+    {
+      ...csie114,
+      completedCourses: [...withoutParallel.completedCourses, { code: 'IT3012', name: '平行程式設計' }],
+      transcriptSpecialization: withoutParallel.specialization,
+      domainAllocations: { 'code:IT3012': '資訊系統設計' },
+    },
+    [{ name: '平行程式設計', term: '115-1', credits: 3, departmentName: '資訊工程學系' }],
+    '115-1',
+  );
+  const plannedSys = evalManual.specializationDetails.domains.find((d) => d.label === '資訊系統設計');
+  assert.equal(plannedSys.projectedCourses.some((c) => c.name === '平行程式設計' && c.planned === true && c.automatic === false), true);
+
+  // Uncataloged CSIE elective populates unclearCourses
+  const unclearAnalysis = analyzeTranscript(bundled, csie114, {
+    rows: [...rows, { code: 'IT3999', name: '未列科目表專題', term: '114-2', credits: 3, departmentName: '資訊工程學系', passed: true }],
+    complete: true,
+  });
+  assert.deepEqual(unclearAnalysis.specialization.unclearCourses, [
+    { name: '未列科目表專題', code: 'IT3999', term: '114-2', credits: 3 },
+  ]);
+
+  // Greedy fallback (> 200,000 combinations): 2 trap courses (3 domains, 3cr) + 16 binary courses (0.5cr)
+  const trapCourses = [];
+  const trapRows = [];
+  // Base single-domain: 系統 6cr, 網路 9cr, 應用 6cr, AI 2cr
+  trapCourses.push(majorRecord('基底系統', fields[0], 6), majorRecord('基底網路', fields[2], 9), majorRecord('基底應用', fields[1], 6), majorRecord('基底AI', fields[3], 2));
+  trapRows.push(...majorRows(trapCourses));
+  // 2 3-domain courses (3cr each) + 16 2-domain courses (0.5cr each -> 3^2 * 2^16 = 589,824 > 200,000)
+  for (let i = 0; i < 2; i++) {
+    const name = `三域課${i + 1}`;
+    trapCourses.push(majorRecord(name, fields[0], 3), majorRecord(name, fields[1], 3), majorRecord(name, fields[3], 3));
+    trapRows.push({ name, credits: 3, departmentName: '資工系', term: '115-1', passed: true });
+  }
+  for (let i = 0; i < 16; i++) {
+    const name = `半學分課${i + 1}`;
+    const d1 = i < 6 ? fields[2] : fields[3];
+    const d2 = fields[1];
+    trapCourses.push(majorRecord(name, d1, 0.5), majorRecord(name, d2, 0.5));
+    trapRows.push({ name, credits: 0.5, departmentName: '資工系', term: '115-1', passed: true });
+  }
+  const trapData = {
+    ...majorRules,
+    programs: [{
+      ...majorRules.programs[0],
+      rules: [
+        ...fields.map((threshold) => ({ key: 'elective_domain', threshold })),
+        { key: 'elective_domain_min_count', credits: 2 },
+        { key: 'elective_domain_min_credits', credits: 12 },
+      ],
+    }],
+    courses: trapCourses,
+  };
+  const trapAnalysis = analyzeTranscript(trapData, majorProfile, { complete: true, rows: trapRows });
+  assert.equal(trapAnalysis.specialization.gate.status, 'met');
+});
+
+test('BA recognizes 平台策略 as own department elective across 台/臺 normalization', () => {
+  const bundled = require('../data/rules.json');
+  const ba115 = { departmentId: 8, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const result = analyzeTranscript(bundled, ba115, {
+    rows: [{ code: 'ID3001', name: '平台策略', term: '115-1', credits: 3, departmentName: '工業設計學系', passed: true }],
+    complete: true,
+  });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.completed.department_elective, 3);
+  assert.equal(result.completed.external_elective, 0);
+});
+
+test('post-baccalaureate nursing skips undergraduate GE rules while retaining creditCaps protection', () => {
+  const bundled = require('../data/rules.json');
+  const pbn = { departmentId: 15, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const pbnProg = bundled.programs.find((p) => p.departmentId === 15 && p.entryYear === 114);
+  const reqRows = pbnProg.requiredCourses.slice(0, -1).map((c, i) => ({
+    code: `PB${1000 + i}`, name: c.name, term: '114-1', credits: c.credits, departmentName: '學士後護理學系', passed: true,
+  }));
+  const elecRows = bundled.courses
+    .filter((c) => c.departmentId === 15 && c.entryYear === 114 && c.requirement === 'elective' && c.credits > 0)
+    .slice(0, 3)
+    .map((c, i) => ({
+      code: `PB${3000 + i}`, name: c.name, term: '114-2', credits: c.credits, departmentName: '學士後護理學系', passed: true,
+    }));
+  const result = analyzeTranscript(bundled, pbn, { rows: [...reqRows, ...elecRows], complete: true });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.completed.elective, 5);
+  assert.ok(result.completed.required < 83);
+  assert.ok(result.completed.total < 88);
+  assert.ok(result.overflowCredits.length > 0);
+  const progress = evaluate(bundled, { ...pbn, completed: result.completed }, [], '114-2');
+  assert.equal(progress.general, null);
+  assert.deepEqual(progress.generalDomains, []);
+  assert.equal(progress.numeric.some((r) => r.key === 'general' || r.key === 'core' || r.key === 'multi'), false);
+});
+
+test('FT 114 applies inferred Management AI waiver and creditCaps', () => {
+  const bundled = require('../data/rules.json');
+  const ft114 = { departmentId: 10, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const result = analyzeTranscript(bundled, ft114, {
+    rows: [{ code: 'MC1016', name: '人工智慧語言與產業應用', term: '114-1', credits: 3, departmentName: '數位金融科技學系', passed: true }],
+    complete: true,
+  });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.completed.required, 3);
+  assert.equal(result.completed.general, 1);
+  assert.equal(result.completed.multi_computing, 1);
+  assert.equal(result.completed.total, 3);
+});
+
+test('honors matches 批判性思考 against subtitle variants as core_any', () => {
+  const bundled = require('../data/rules.json');
+  const csie113 = { departmentId: 4, entryYear: 113, programName: '大學部', honors: true, completed: {}, confirmations: {} };
+  const result = analyzeTranscript(bundled, csie113, {
+    rows: [
+      { code: 'HN1001', name: '批判性思考', term: '113-1', credits: 3, departmentName: '榮譽學程', passed: true },
+      { code: 'HN1002', name: '先進科技時代的批判性思考', term: '113-2', credits: 3, departmentName: '榮譽學程', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.completed.core, undefined);
+  assert.equal(result.completed.general, 6);
+  assert.equal(result.completed.core_arts_humanities + result.completed.core_civic_social, 6);
+});
+
+test('unique code prefixes infer department providers and ECM301 projects as external elective', () => {
+  const bundled = require('../data/rules.json');
+  const rs114 = { departmentId: 20, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const rsElective = bundled.courses.find((c) => c.departmentId === 20 && c.entryYear === 114 && c.requirement === 'elective');
+  const rsResult = analyzeTranscript(bundled, rs114, {
+    rows: [{ code: 'RS3001', name: rsElective.name, term: '114-1', credits: rsElective.credits, passed: true }],
+    complete: true,
+  });
+  assert.deepEqual(rsResult.unresolved, []);
+  assert.equal(rsResult.completed.elective, rsElective.credits);
+
+  const me112 = { departmentId: 2, entryYear: 112, programName: '大學部', completed: { total: 0, required: 0, elective: 0, external_elective: 0, general: 0 }, confirmations: {} };
+  const candidate = { code: 'ECM301', name: '有機材料及其光電製程', term: '112-2', credits: 3, departmentName: '化工與材料工程學系' };
+  const evalResult = evaluate(bundled, me112, [candidate], '112-2');
+  assert.equal(evalResult.projected.external_elective, 3);
+  assert.equal(evalResult.projected.elective, 3);
+  assert.equal(assessCandidate(bundled, me112, candidate, '112-2').status, 'recommended');
+});
+
+test('0-credit 深耕學園 resolves without course_not_found and satisfies deep_cultivation manual gate', () => {
+  const bundled = require('../data/rules.json');
+  const csie112 = { departmentId: 4, entryYear: 112, programName: '大學部', completed: {}, confirmations: {} };
+  const result = analyzeTranscript(bundled, csie112, {
+    rows: [{ code: 'GE0099', name: '深耕學園(1)', term: '112-1', credits: 0, passed: true }],
+    complete: true,
+  });
+  assert.deepEqual(result.unresolved, []);
+  const evalResult = evaluate(bundled, {
+    ...csie112,
+    completed: result.completed,
+    completedCourses: result.completedCourses,
+    analysis: result,
+  }, [], '112-1');
+  assert.equal(evalResult.manual.find((m) => m.key === 'deep_cultivation').status, 'met');
+});
+
+test('preselect stabilizes tied domain allocations, flags reallocated courses, deduplicates diff-code repeats, and assesses cross-domain CSIE candidates', () => {
+  const bundled = require('../data/rules.json');
+  const csie114 = { departmentId: 4, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+
+  // P2: tied score preserves state allocation without jumping
+  const p2Rows = [
+    { code: 'IT3004', name: '網路安全與管理', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3005', name: '高等計算機網路', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3007', name: '物聯網', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3001', name: '編譯器設計', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3002', name: '作業系統實務', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3003', name: '物件導向軟體設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3010', name: '資料庫系統設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3012', name: '平行程式設計', term: '114-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+  ];
+  const p2Analysis = analyzeTranscript(bundled, csie114, { rows: p2Rows, complete: true });
+  const p2Profile = {
+    ...csie114,
+    completed: p2Analysis.completed,
+    completedCourses: p2Analysis.completedCourses,
+    transcriptSpecialization: p2Analysis.specialization,
+  };
+  const p2Eval = evaluate(bundled, p2Profile, [
+    { code: 'IT3013', name: '人工智慧', term: '114-2', credits: 3, departmentName: '資訊工程學系' },
+    { code: 'IT3011', name: 'Unix 程式設計', term: '114-2', credits: 3, departmentName: '資訊工程學系' },
+  ], '114-2');
+  const parallelAfter = p2Eval.specializationDetails.projectedAllocations.find((a) => a.course.name === '平行程式設計');
+  assert.equal(parallelAfter.actualSelected, '資訊系統設計');
+  assert.equal(parallelAfter.selected, '資訊系統設計');
+  assert.equal(parallelAfter.reallocated, false);
+
+  // P1: reallocation needed for 2x12 sets actualSelected + reallocated: true
+  const p1Rows = [
+    { code: 'IT3004', name: '網路安全與管理', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3005', name: '高等計算機網路', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3001', name: '編譯器設計', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3002', name: '作業系統實務', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3006', name: '計算機圖學', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3010', name: '資料庫系統設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3012', name: '平行程式設計', term: '114-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+  ];
+  const p1Analysis = analyzeTranscript(bundled, csie114, { rows: p1Rows, complete: true });
+  const p1Profile = {
+    ...csie114,
+    completed: p1Analysis.completed,
+    completedCourses: p1Analysis.completedCourses,
+    transcriptSpecialization: p1Analysis.specialization,
+  };
+  const p1Eval = evaluate(bundled, p1Profile, [
+    { code: 'IT3020', name: '機器學習', term: '114-2', credits: 3, departmentName: '資訊工程學系' },
+    { code: 'IT3021', name: '訊號與系統', term: '114-2', credits: 3, departmentName: '資訊工程學系' },
+    { code: 'IT3003', name: '物件導向軟體設計', term: '114-2', credits: 3, departmentName: '資訊工程學系' },
+  ], '114-2');
+  assert.equal(p1Eval.specializationDetails.gate.projected, 2);
+  const reallocatedDb = p1Eval.specializationDetails.projectedAllocations.find((a) => a.course.name === '資料庫系統設計');
+  assert.equal(reallocatedDb.actualSelected, '計算機網路技術');
+  assert.equal(reallocatedDb.selected, '資訊應用技術');
+  assert.equal(reallocatedDb.reallocated, true);
+
+  // P3: same course with different section code is blocked as already completed
+  const dupEval = evaluate(bundled, p2Profile, [
+    { code: 'IT3012B', name: '平行程式設計', term: '114-2', credits: 3, departmentName: '資訊工程學系' },
+  ], '114-2');
+  assert.equal(dupEval.projected.elective, p2Profile.completed.elective);
+  assert.equal(dupEval.specializationDetails.projectedAllocations.filter((a) => a.course.name === '平行程式設計').length, 1);
+  assert.equal(assessCandidate(bundled, p2Profile, { code: 'IT3012B', name: '平行程式設計', term: '114-2', credits: 3, departmentName: '資訊工程學系' }, '114-2').status, 'completed');
+
+  // P4: assessCandidate recommends best overlapping domain for unselected cross-domain CSIE candidate
+  const p4Rows = [
+    { code: 'IT3001', name: '編譯器設計', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3002', name: '作業系統實務', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3003', name: '物件導向軟體設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3008', name: '嵌入式軟體設計', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3004', name: '網路安全與管理', term: '113-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+    { code: 'IT3005', name: '高等計算機網路', term: '113-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+  ];
+  const p4Analysis = analyzeTranscript(bundled, csie114, { rows: p4Rows, complete: true });
+  const p4Profile = {
+    ...csie114,
+    completed: p4Analysis.completed,
+    completedCourses: p4Analysis.completedCourses,
+    transcriptSpecialization: p4Analysis.specialization,
+  };
+  const dbAssessed = assessCandidate(bundled, p4Profile, { code: 'IT3010', name: '資料庫系統設計', term: '114-2', credits: 3, departmentName: '資訊工程學系' }, '114-2');
+  assert.equal(dbAssessed.status, 'recommended');
+  assert.equal(dbAssessed.recommendationKey, 'major-計算機網路技術');
+});
+
+test('Biomed 112 tolerates 0-credit 門體育 typo when PE completed and ChemE 115 recognizes 物理冶金', () => {
+  const bundled = require('../data/rules.json');
+  const biomed112 = { departmentId: 17, entryYear: 112, programName: '大學部', completed: {}, confirmations: {} };
+  const biomedProg = bundled.programs.find((p) => p.departmentId === 17 && p.entryYear === 112);
+  const reqRows = biomedProg.requiredCourses
+    .filter((c) => c.name !== '門體育')
+    .map((c, i) => ({ code: `LS${1000 + i}`, name: c.name, term: '112-1', credits: c.credits, departmentName: '生物醫學系', passed: true }));
+  reqRows.push({ code: 'SP1001', name: '體育大一(1)', term: '112-1', credits: 0, departmentName: '體育室', passed: true });
+  const bioRes = analyzeTranscript(bundled, biomed112, { rows: reqRows, complete: true });
+  assert.equal(bioRes.missingRequired.includes('門體育'), false);
+
+  const chem115 = { departmentId: 1, entryYear: 115, programName: '大學部', trackName: '材料工程組', completed: {}, confirmations: {} };
+  const matElectives = bundled.courses
+    .filter((c) => c.departmentId === 1 && c.entryYear === 115 && c.category === '材料科技')
+    .slice(0, 4)
+    .map((c, i) => ({ code: `CM${3000 + i}`, name: c.name, term: '115-1', credits: c.credits, departmentName: '化工與材料工程學系', passed: true }));
+  matElectives.push({ code: 'CM5001', name: '物理冶金', term: '115-2', credits: 3, departmentName: '化工與材料工程學系', passed: true });
+  const chemRes = analyzeTranscript(bundled, chem115, { rows: matElectives, complete: true });
+  assert.deepEqual(chemRes.unresolved, []);
+  assert.deepEqual(chemRes.specialization.unclearCourses, []);
+  assert.equal(chemRes.specialization.gate.status, 'met');
+  assert.equal(chemRes.specialization.gate.requiredCourseStatus, 'met');
+});
+
+test('Wave 5 A: cross-year honors, whole_person overflow for 112/113, GE aliases, and summer/out-of-range fallback', () => {
+  const bundled = require('../data/rules.json');
+
+  // 1. 112 級榮譽生修 113 版「先進科技時代的批判性思考」(3 學分) 應認列 core_any + honorsRecognized，不得歸入 free 變 0
+  const honors112 = { departmentId: 4, entryYear: 112, programName: '大學部', honors: true, completed: {}, confirmations: {} };
+  const hRes = analyzeTranscript(bundled, honors112, {
+    rows: [{ code: 'HN1005', name: '先進科技時代的批判性思考', term: '113-1', credits: 3, departmentName: '榮譽學程', passed: true }],
+    complete: true,
+  });
+  assert.deepEqual(hRes.unresolved, []);
+  assert.equal(hRes.completed.total, 3);
+  assert.equal(hRes.completed.general, 3);
+  assert.equal(hRes.completed.core_arts_humanities + hRes.completed.core_civic_social, 3);
+  assert.equal(hRes.completedCourses[0].honorsRecognized, true);
+
+  // 2. 112 級舊制生（無 whole_person 目標）修 114-1 全人課「深耕學園-公共參與及自我提升」(1 學分)，不可佔用通識 29 學分額度
+  const csie112 = { departmentId: 4, entryYear: 112, programName: '大學部', completed: {}, confirmations: {} };
+  const wpRes = analyzeTranscript(bundled, csie112, {
+    rows: [
+      { code: 'GE0101', name: '深耕學園-公共參與及自我提升', term: '114-1', credits: 1, departmentName: '通識中心', passed: true },
+      { code: 'GE0201', name: '管理與現代社會', term: '113-2', credits: 3, departmentName: '通識中心', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(wpRes.unresolved, []);
+  assert.equal(wpRes.completed.whole_person, 0);
+  assert.equal(wpRes.completed.general, 3);
+  assert.equal(wpRes.completed.core_civic_social, 3);
+  assert.equal(wpRes.completed.total, 3);
+
+  // 3. 通識改名別名（(一)↔1-）與暑修（-3）唯一類別安全回退、及 113-2「管理與現代社會」修復
+  const ge114 = { departmentId: 4, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const aliasRes = analyzeTranscript(bundled, ge114, {
+    rows: [
+      { code: 'GE0301', name: '服務學習與營隊活動導論 (一) USR與SDGs', term: '114-1', credits: 0.3, departmentName: '通識中心', passed: true },
+      { code: 'GE0302', name: '1960 年代專題', term: '114-3', credits: 2, departmentName: '通識中心', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(aliasRes.unresolved, []);
+  assert.equal(aliasRes.completed.cross_domain, 0.3);
+  assert.equal(aliasRes.completed.multi_social_sciences, 2);
+  const aliasCourse = aliasRes.completedCourses.find((c) => c.name.includes('服務學習'));
+  const summerCourse = aliasRes.completedCourses.find((c) => c.name === '1960 年代專題');
+  assert.equal(aliasCourse.matchedTerm, '114-1');
+  assert.ok(aliasCourse.matchedAliasNote);
+  assert.ok(summerCourse.matchedTerm);
+});
+
+test('Wave 5 B: BME choice/domains, Biomed studyProgramProgress, Med duplicates/y6, AI 12cr+choice, ID/HM/EE/IM checks', () => {
+  const bundled = require('../data/rules.json');
+
+  // 1. 醫工(3) 114：實務研究必選(三選一) + 二領域合計 >= 23；115：單領域 >= 21
+  const bme114 = { departmentId: 3, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const bme114Res = analyzeTranscript(bundled, bme114, {
+    rows: [
+      { code: 'BM4999', name: '學士論文', term: '117-1', credits: 1, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3001', name: '電路學(2)', term: '115-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3002', name: '材料力學', term: '115-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3003', name: '儀器分析', term: '115-2', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3004', name: '生物力學導論', term: '115-2', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3005', name: '有機化學(1)', term: '115-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3006', name: '表面分析技術', term: '115-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3007', name: '有機化學(2)', term: '115-2', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3008', name: '高分子材料導論', term: '115-2', credits: 2, departmentName: '生物醫學工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(bme114Res.unresolved, []);
+  assert.equal(bme114Res.requiredGroups.find((g) => g.id === 'bme-practice-choice').status, 'met');
+  assert.equal(bme114Res.specialization.gate.status, 'met');
+  assert.equal(bme114Res.specialization.gate.earned, 23);
+
+  const bme115 = { departmentId: 3, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const bme115Res = analyzeTranscript(bundled, bme115, {
+    rows: [
+      { code: 'BM3101', name: '有機化學(1)', term: '116-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3102', name: '儀器分析', term: '116-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3103', name: '有機化學(2)', term: '116-2', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3104', name: '有機化學實驗', term: '116-2', credits: 1, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3105', name: '生物力學導論', term: '116-2', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3106', name: '生醫材料概論', term: '116-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3107', name: '材料力學', term: '116-1', credits: 3, departmentName: '生物醫學工程學系', passed: true },
+      { code: 'BM3108', name: '高分子材料導論', term: '116-2', credits: 2, departmentName: '生物醫學工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(bme115Res.unresolved, []);
+  assert.equal(bme115Res.specialization.gate.status, 'met');
+
+  // 2. 生醫(17) 115：全英生資專業學程四選一自動達標與 manualRules 連動
+  const bio115 = { departmentId: 17, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const bioSp = bundled.studyPrograms.find((s) => s.departmentId === 17 && s.entryYear === 115 && s.programName === '全英生資專業學程');
+  const bioRows = bioSp.courses.map((c, i) => ({
+    code: `LS31${10 + i}`, name: c.name, term: '116-1', credits: c.credits, departmentName: '生物醫學系', passed: true,
+  }));
+  const bioRes = analyzeTranscript(bundled, bio115, { rows: bioRows, complete: true });
+  assert.deepEqual(bioRes.unresolved, []);
+  assert.equal(bioRes.studyProgramProgress.gate.status, 'met');
+  const bioEval = evaluate(bundled, { ...bio115, ...bioRes, analysis: bioRes }, [], '116-1');
+  assert.equal(bioEval.manual.find((m) => m.id === 'study-生醫系專業學程').status, 'met');
+
+  // 3. 物治(16) 同名實習不同學期 + 醫學(23) 同名不同學分 + 大六必選 16 學分 + 非醫/中醫 AI 重修警訊
+  const pt115 = { departmentId: 16, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const ptRes = analyzeTranscript(bundled, pt115, {
+    rows: [
+      { code: '', name: '臨床實習(3)', term: '118-1', credits: 4, departmentName: '物理治療學系', passed: true },
+      { code: '', name: '臨床實習(3)', term: '118-2', credits: 4, departmentName: '物理治療學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(ptRes.unresolved, []);
+  assert.equal(ptRes.completed.required, 8);
+
+  const med115 = { departmentId: 23, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const medRes = analyzeTranscript(bundled, med115, {
+    rows: [
+      { code: '', name: '內科實習', term: '119-1', credits: 6, departmentName: '醫學系', passed: true },
+      { code: '', name: '內科實習', term: '120-1', credits: 8, departmentName: '醫學系', passed: true },
+      { code: 'MD6001', name: '校外專題實習(1)', term: '120-1', credits: 4, departmentName: '醫學系', passed: true },
+      { code: 'MD6002', name: '校外專題實習(2)', term: '120-2', credits: 4, departmentName: '醫學系', passed: true },
+      { code: 'MD6003', name: '家庭醫學科實習', term: '120-1', credits: 2, departmentName: '醫學系', passed: true },
+      { code: 'MD6004', name: '復健科實習', term: '120-1', credits: 2, departmentName: '醫學系', passed: true },
+      { code: 'MD6005', name: '眼科實習', term: '120-2', credits: 2, departmentName: '醫學系', passed: true },
+      { code: 'MD6006', name: '耳鼻喉科實習', term: '120-2', credits: 2, departmentName: '醫學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(medRes.unresolved, []);
+  assert.equal(medRes.requiredGroups.find((g) => g.id === 'med-y6-elective').status, 'met');
+
+  // 4. AI(7) 115 資工大三以上選修 12 學分獨立認列 + 基礎科學三選一
+  const ai115 = { departmentId: 7, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const aiRes = analyzeTranscript(bundled, ai115, {
+    rows: [
+      { code: 'IT3001', name: '編譯器設計', term: '116-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+      { code: 'IT3002', name: '作業系統實務', term: '116-1', credits: 3, departmentName: '資訊工程學系', passed: true },
+      { code: 'IT3003', name: '物件導向軟體設計', term: '116-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+      { code: 'IT3004', name: '平行程式設計', term: '116-2', credits: 3, departmentName: '資訊工程學系', passed: true },
+      { code: 'AI1050', name: '普通物理學', term: '115-1', credits: 2, departmentName: '人工智慧學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(aiRes.unresolved, []);
+  assert.equal(aiRes.completed.elective, 14);
+  assert.equal(aiRes.completed.department_elective, 14);
+  assert.equal(aiRes.completed.external_elective, 0);
+  assert.equal(aiRes.requiredGroups.find((g) => g.id === 'ai-115-science').status, 'met');
+
+  // 5. 工設(9) 114 主軸二選一 + 數金(10) 平台策略&同名外系 + 醫管(12) 四選二&專題抵修 + 電機(6) 115 四門+實驗 + 資管(11)/醫技(21) 互斥提醒
+  const id114 = { departmentId: 9, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const idRes = analyzeTranscript(bundled, id114, {
+    rows: [
+      { code: 'ID3001', name: '工業設計(1)', term: '116-1', credits: 5, departmentName: '工業設計學系', passed: true },
+      { code: 'ID3002', name: '醫療設計', term: '116-2', credits: 5, departmentName: '工業設計學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(idRes.unresolved, []);
+  assert.equal(idRes.requiredGroups.every((g) => g.status === 'met'), true);
+  assert.equal(idRes.missingRequired.includes('跨領域創新設計'), false);
+
+  const ft115 = { departmentId: 10, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const ftRes = analyzeTranscript(bundled, ft115, {
+    rows: [
+      { code: 'MC3001', name: '平台策略', term: '116-1', credits: 3, departmentName: '管理學院', passed: true },
+      { code: 'IM3001', name: '演算法', term: '116-1', credits: 3, departmentName: '資訊管理學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(ftRes.unresolved, []);
+  assert.equal(ftRes.completed.department_elective, 6);
+  assert.equal(ftRes.completed.external_elective, 0);
+
+  const hm112 = { departmentId: 12, entryYear: 112, programName: '大學部', completed: {}, confirmations: {} };
+  const hmRes = analyzeTranscript(bundled, hm112, {
+    rows: [
+      { code: 'HM3001', name: '人力資源管理', term: '114-1', credits: 3, departmentName: '醫務管理學系', passed: true },
+      { code: 'HM3002', name: '行銷管理', term: '114-2', credits: 3, departmentName: '醫務管理學系', passed: true },
+      { code: 'HM4001', name: '畢業專題研究', term: '115-1', credits: 5, departmentName: '醫務管理學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(hmRes.unresolved, []);
+  assert.equal(hmRes.requiredGroups.find((g) => g.id === 'hm-4c2').status, 'met');
+  assert.equal(hmRes.missingRequired.includes('畢業專題'), false);
+
+  const ee115 = { departmentId: 6, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const eeRes = analyzeTranscript(bundled, ee115, {
+    rows: [
+      { code: 'EE3001', name: 'FPGA系統設計實驗+', term: '116-1', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3002', name: 'IC設計實驗+', term: '116-2', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3003', name: '控制工程實驗+', term: '116-1', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3004', name: '專題研究(1)', term: '117-1', credits: 1, departmentName: '電機工程學系', passed: true },
+      { code: 'EE3005', name: 'APP程式設計', term: '116-1', credits: 2, departmentName: '電機工程學系', passed: true },
+    ],
+    complete: true,
+  });
+  assert.deepEqual(eeRes.unresolved, []);
+  const eeEval = evaluate(bundled, { ...ee115, ...eeRes, analysis: eeRes }, [], '117-1');
+  assert.equal(eeEval.manual.find((m) => m.key === 'lab_elective_minimum').status, 'met');
+
+  const mt115 = { departmentId: 21, entryYear: 115, programName: '大學部', completed: {}, confirmations: {} };
+  const mtRes = analyzeTranscript(bundled, mt115, {
+    rows: [
+      { code: 'MT2001', name: '生技學研究實驗(I)', term: '116-1', credits: 1, departmentName: '醫學生物技術暨檢驗學系', passed: true },
+      { code: 'MT2002', name: '生技學獨立研究實驗(I)', term: '116-1', credits: 1, departmentName: '醫學生物技術暨檢驗學系', passed: true },
+    ],
+    complete: true,
+  });
+  const mtEval = evaluate(bundled, { ...mt115, ...mtRes, analysis: mtRes }, [], '116-1');
+  assert.ok(mtEval.warnings.some((w) => w.includes('生技學獨立研究實驗')));
+
+  const im114 = { departmentId: 11, entryYear: 114, programName: '大學部', completed: {}, confirmations: {} };
+  const imRes = analyzeTranscript(bundled, im114, {
+    rows: [
+      { code: 'IM4001', name: '企業實習', term: '116-2', credits: 9, departmentName: '資訊管理學系', passed: true },
+      { code: 'IM4002', name: '台塑企業實習', term: '116-2', credits: 9, departmentName: '資訊管理學系', passed: true },
+    ],
+    complete: true,
+  });
+  const imEval = evaluate(bundled, { ...im114, ...imRes, analysis: imRes }, [], '116-2');
+  assert.ok(imEval.warnings.some((w) => w.includes('台塑企業實習')));
+});

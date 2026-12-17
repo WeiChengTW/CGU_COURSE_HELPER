@@ -143,3 +143,31 @@ test("mergePreserved keeps currentCourses, currentTerm, enriched providers, and 
   assert.equal(merged.currentCourses.length, 1);
   assert.equal(merged.currentCourses[0].code, "IT4001");
 });
+
+test("treats W / Withdrawn / Withdrawal grades with '--' credits as failed/excluded instead of unknown", () => {
+  const doc = {
+    querySelector: (sel) => sel.includes("#tab0") ? table(
+      ["學年", "學期", "科目代號", "課程名稱", "成績", "實得學分"],
+      [
+        ["114", "1", "IT3001", "編譯器設計", "85", "3"],
+        ["114", "1", "IT3002", "資料庫系統設計", "W", "--"],
+        ["114", "2", "IT3003", "平行程式設計", "Withdrawal", "--"],
+      ],
+    ) : table(["學年", "學期", "科目代號", "課程名稱", "學分", "核准"], []),
+  };
+  const page = readPage(doc);
+  assert.equal(page.complete, true);
+  assert.equal(page.reportedCredits, 3);
+  assert.equal(page.rows[1].passed, false);
+  assert.equal(page.rows[1].credits, 0);
+  assert.equal(page.rows[1].gradeText, "W");
+  assert.equal(page.rows[2].passed, false);
+  assert.equal(page.rows[2].credits, 0);
+
+  const api = fromApi([
+    { ACADMICYEAR: "114", ACADMICTERM: "1", CALL_ID: "IT3001", CCOURSENAME: "編譯器設計", SCORE: "85", PASS: "1", CREDIT: "3" },
+    { ACADMICYEAR: "114", ACADMICTERM: "1", CALL_ID: "IT3002", CCOURSENAME: "資料庫系統設計", SCORE: "W", PASS: "", CREDIT: "--" },
+  ], []);
+  assert.equal(api.rows[1].passed, false);
+  assert.equal(api.rows[1].credits, 0);
+});
